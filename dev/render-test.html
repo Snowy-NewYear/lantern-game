@@ -1,0 +1,26 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face{font-family:SnowText;font-weight:700;src:url(../assets/snowtext-700.woff)}body{background:#1d2238;margin:0;display:flex;flex-wrap:wrap;gap:6px}canvas{image-rendering:pixelated;width:300px;height:360px;background:#5a4030}</style></head>
+<body><script type="module">
+import {SHAPES} from '../js/shapes.js';
+import {LanternRenderer,frontU} from '../js/render.js';
+import {Skin} from '../js/skin.js';
+import {newDesign} from '../js/design.js';
+await document.fonts.load('700 12px SnowText');
+const modes=new URLSearchParams(location.search).get('m')||'frame';
+const R=new LanternRenderer();
+for(const sh of SHAPES){
+  const d=newDesign(sh.id);
+  d.papers=d.papers.map((_,i)=>[0,6,0,1,0,8][i%6]);
+  if(sh.id==='roof') d.papers=d.papers.map((_,i)=>i>=6?3:0);
+  d.motifs=[{id:'a',k:'plum',x:0.06,y:0.45,s:0.22,r:0,c:0,st:'stamp'},{id:'b',k:'cloud',x:0.18,y:0.3,s:0.2,r:0,c:1,st:'paper'},{id:'c',k:'bd_wave',x:0,y:0.85,s:0.08,r:0,c:1,st:'stamp'}];
+  d.text={t:'올해도 건강하자',on:true,c:4,size:1,x:0.12,y:0.55,dir:'h'};
+  const fu=frontU(sh.id,0.5); d.motifs[0].x=(fu+0.07)%1; d.motifs[1].x=(fu-0.05+1)%1; d.text.x=fu;
+  const skin=new Skin().build(d);
+  const c=document.createElement('canvas');c.width=100;c.height=120;document.body.appendChild(c);
+  R.resize(100,120);
+  const light=modes==='lit'?1:0;
+  const img=R.render({shape:sh.id,skin,angle:0.5,elev:modes==='lit'?0.2:-0.22,S:36,cx:50,cy:108,mode:modes==='frame'?'frame':'paper',light,time:0.3});
+  c.getContext('2d').putImageData(img,0,0);
+}
+document.title='done';
+</script></body></html>
