@@ -308,28 +308,43 @@ export class SkyScene {
     // 구경하는 친구들 (내 동물이 가운데)
     const others = ANIMALS.filter((a) => a !== animal);
     const rr = rng(hashStr(animal) + 5);
+    // 무리 지어 함께 구경한다: 연인(2) · 내 가족(3, 내가 가운데) · 넓은 화면이면 친구(2)
+    const sizes = W >= 240 ? [2, 3, 2] : [2, 3];
+    const need = sizes.reduce((s, k) => s + k, 0) - 1;
     const pick = [];
-    while (pick.length < 4) {
+    while (pick.length < need) {
       const a = others[Math.floor(rr() * others.length)];
       if (!pick.includes(a)) pick.push(a);
     }
-    const names = [pick[0], pick[1], animal, pick[2], pick[3]];
-    const imgs = await Promise.all(names.map((a) => (a === animal ? A.ch : loadImg(`assets/chars/${a}_idle_up.png`))));
-    const n = names.length;
-    this.watchers = imgs
-      .map((img, i) => {
-        if (!img) return null;
-        const back = i % 2 === 1; // 사이사이는 한 줄 뒤
-        return {
-          img: backlit(img, back ? 0.5 : 0.62),
-          x: Math.round(((i + 0.5) / n) * W + (rr() - 0.5) * 6),
-          y: gy + (back ? 2 : 10),
-          p: rr() * 6,
+    const groups = [];
+    let pi = 0;
+    for (const k of sizes) {
+      if (k === 3) groups.push([pick[pi++], animal, pick[pi++]]);
+      else groups.push(pick.slice(pi, (pi += k)));
+    }
+    const all = groups.flat();
+    const imgs = await Promise.all(all.map((a) => (a === animal ? A.ch : loadImg(`assets/chars/${a}_idle_up.png`))));
+    const gap = 15; // 어깨가 닿을 만큼 가깝게
+    const list = [];
+    let idx = 0;
+    groups.forEach((grp, gi) => {
+      const cx = ((gi + 0.5) / groups.length) * W + (rr() - 0.5) * 6;
+      const gp = rr() * 6; // 한 무리는 같이 들썩인다
+      grp.forEach((a, j) => {
+        const img = imgs[idx++];
+        if (!img) return;
+        const mid = grp.length === 3 && j === 1;
+        const back = grp.length === 3 && !mid;
+        list.push({
+          img: backlit(img, back ? 0.55 : 0.62),
+          x: Math.round(cx + (j - (grp.length - 1) / 2) * gap),
+          y: gy + (mid ? 11 : back ? 7 : 9 + (j % 2)),
+          p: gp + j * 0.25,
           back,
-        };
-      })
-      .filter(Boolean)
-      .sort((a, b) => (a.back === b.back ? 0 : a.back ? -1 : 1));
+        });
+      });
+    });
+    this.watchers = list.sort((a, b) => (a.back === b.back ? 0 : a.back ? -1 : 1));
   }
 
   /** recs: [{ key, design, mine(=방금 날린 것), ... }] — 화면 안 칸에 겹치지 않게 놓는다 */
