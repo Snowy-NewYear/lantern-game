@@ -8,8 +8,9 @@ export const CATEGORIES = [
   { id: 'nature', name: '자연', items: ['sun', 'moon', 'star', 'mountain', 'cloud', 'wave'] },
   { id: 'plant', name: '식물', items: ['plum', 'orchid', 'chrysanthemum', 'bamboo', 'mugunghwa', 'lotus', 'pine', 'ginkgo'] },
   { id: 'animal', name: '동물', items: ['z_mouse', 'z_cow', 'z_tiger', 'z_rabbit', 'z_dragon', 'z_snake', 'z_horse', 'z_sheep', 'z_monkey', 'z_chicken', 'z_dog', 'z_pig'] },
-  { id: 'trad', name: '전통', items: ['pouch', 'bangpae', 'knot', 'bok'] },
-  { id: 'border', name: '테두리', items: ['bd_geo', 'bd_flower', 'bd_wave'] },
+  { id: 'trad', name: '전통', items: ['pouch', 'bangpae', 'knot', 'bok', 'em_su', 'em_guk', 'em_dang', 'em_maedeup'] },
+  { id: 'border', name: '테두리', items: ['bd_fan1', 'bd_fan2', 'bd_fan3', 'bd_fan4', 'bd_vine', 'bd_cloud', 'bd_lattice', 'bd_geo', 'bd_flower', 'bd_wave'] },
+  { id: 'knotband', name: '매듭', items: ['bd_knot1', 'bd_knot2', 'bd_knot3', 'bd_knot4', 'bd_knot5'] },
 ];
 
 /** 이름과 기본 색 — 모든 문양은 인주 다홍(INK 0)으로 통일. 찍은 뒤 색 바꾸기는 그대로 된다 */
@@ -45,6 +46,22 @@ export const MOTIFS = {
   bangpae: { name: '방패연', ink: 0 },
   knot: { name: '전통 매듭', ink: 0 },
   bok: { name: '福', ink: 0 },
+  bd_fan1: { name: '꽃살 띠', ink: 0, band: true, line: true },
+  bd_fan2: { name: '국화 띠', ink: 0, band: true, line: true },
+  bd_fan3: { name: '수 띠', ink: 0, band: true, line: true },
+  bd_fan4: { name: '꽃잎 띠', ink: 0, band: true, line: true },
+  bd_knot1: { name: '마름모 매듭', ink: 0, band: true, line: true },
+  bd_knot2: { name: '나비 매듭', ink: 0, band: true, line: true },
+  bd_knot3: { name: '고리 매듭', ink: 0, band: true, line: true },
+  bd_knot4: { name: '꽃 매듭', ink: 0, band: true, line: true },
+  bd_knot5: { name: '긴 매듭', ink: 0, band: true, line: true },
+  em_su: { name: '수복문', ink: 0 },
+  em_guk: { name: '국화 원문', ink: 0 },
+  em_dang: { name: '당초 꽃', ink: 0 },
+  em_maedeup: { name: '꽃 매듭', ink: 0 },
+  bd_vine: { name: '덩굴 띠', ink: 0, band: true, line: true },
+  bd_cloud: { name: '구름 이음', ink: 0, band: true, line: true },
+  bd_lattice: { name: '꽃 격자', ink: 0, band: true, line: true },
   bd_geo: { name: '기하학 문양', ink: 0, band: true },
   bd_flower: { name: '꽃무늬', ink: 0, band: true },
   bd_wave: { name: '물결무늬', ink: 0, band: true },
@@ -108,6 +125,52 @@ const BAND_TILES = {
     '############',
   ],
 };
+
+const bandCache = new Map();
+/**
+ * 테두리 띠를 텍스처 폭 W에 딱 맞게 한 바퀴 이어 그린 마스크.
+ * 픽셀 타일 띠는 정수배로 키우고, 선 그림 띠(보내 준 전통 문양 참고)는 높이 bh에 맞춰 다시 픽셀로 찍는다.
+ * 반환 { h, a: Uint8Array(W*h) }
+ */
+export function bandRaster(k, bh, W) {
+  const key = `${k}|${Math.round(bh)}|${W}`;
+  if (bandCache.has(key)) return bandCache.get(key);
+  let out;
+  if (MOTIFS[k]?.line) {
+    const m = mask(k);
+    const h = Math.max(6, Math.round(bh));
+    const s = h / m.h;
+    const reps = Math.max(1, Math.round(W / (m.w * s)));
+    const cellW = W / reps;
+    const a = new Uint8Array(W * h);
+    const SS = 3;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < W; x++) {
+        let c = 0;
+        for (let sy = 0; sy < SS; sy++)
+          for (let sx = 0; sx < SS; sx++) {
+            const lx = (((x + (sx + 0.5) / SS) % cellW) / cellW) * m.w;
+            const ly = ((y + (sy + 0.5) / SS) / h) * m.h;
+            c += m.bits[Math.min(m.h - 1, Math.floor(ly)) * m.w + Math.min(m.w - 1, Math.floor(lx))];
+          }
+        a[y * W + x] = c / (SS * SS) >= 0.34 ? 1 : 0;
+      }
+    out = { h, a };
+  } else {
+    const t = bandTile(k);
+    const scale = Math.max(1, Math.round(bh / t.h));
+    const h = t.h * scale;
+    const reps = Math.max(1, Math.round(W / (t.w * scale)));
+    const cellW = W / reps;
+    const a = new Uint8Array(W * h);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < W; x++) a[y * W + x] = t.at(Math.min(t.w - 1, Math.floor(((x % cellW) / cellW) * t.w)), Math.floor(y / scale)) ? 1 : 0;
+    out = { h, a };
+  }
+  if (bandCache.size > 60) bandCache.clear();
+  bandCache.set(key, out);
+  return out;
+}
 
 export function bandTile(k) {
   const rows = BAND_TILES[k];
@@ -219,13 +282,13 @@ export function thumb(k, color, px = 22, style = 'stamp') {
     return c;
   }
   if (isBand(k)) {
-    const t = bandTile(k);
-    const rep = Math.ceil(px / t.w) + 1;
-    c.width = px;
-    c.height = t.h + 2;
+    const W = px * 2;
+    const r = bandRaster(k, MOTIFS[k].line ? Math.round(px * 0.6) : 10, W);
+    c.width = W;
+    c.height = r.h + 2;
     const g = c.getContext('2d');
     g.fillStyle = color;
-    for (let i = 0; i < rep; i++) for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) if (t.at(x, y)) g.fillRect(i * t.w + x, y + 1, 1, 1);
+    for (let y = 0; y < r.h; y++) for (let x = 0; x < W; x++) if (r.a[y * W + x]) g.fillRect(x, y + 1, 1, 1);
     return c;
   }
   const r = rasterize(k, px, 0);

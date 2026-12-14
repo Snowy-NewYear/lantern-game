@@ -736,7 +736,10 @@ function placeMotif(k, btn) {
   let u = frontU(S.design.shape, view.angle);
   // 정면에 한지가 없으면 한지가 있는 면 쪽으로
   const box = textBox(g);
-  let tv = band ? box.tvBot - 0.08 : box.tvTop + (box.tvBot - box.tvTop) * 0.4;
+  // 띠는 아래부터 차례로 위로 쌓이게 (같은 자리에 겹치지 않게)
+  const bands = S.design.motifs.filter((x) => isBand(x.k)).length;
+  const slots = [box.tvBot - 0.08, box.tvTop + 0.06, box.tvBot - 0.2, box.tvTop + 0.18];
+  let tv = band ? slots[bands % slots.length] : box.tvTop + (box.tvBot - box.tvTop) * 0.4;
   const idxCount = S.design.motifs.filter((x) => !isBand(x.k)).length;
   if (!band) {
     const spots = [[0, 0], [-0.05, -0.2], [0.05, 0.18], [0.05, -0.2], [-0.05, 0.18], [0, 0.32], [0, -0.3]];
@@ -744,7 +747,7 @@ function placeMotif(k, btn) {
     u = (u + du + 1) % 1;
     tv += dv * (box.tvBot - box.tvTop);
   }
-  const s = band ? 0.07 : 0.2 * (aspect(k).h < 0.7 ? 1.15 : 1);
+  const s = band ? (MOTIFS[k].line ? 0.12 : 0.07) : 0.2 * (aspect(k).h < 0.7 ? 1.15 : 1);
   const m = { id: uid(), k, x: u, y: Math.max(0.08, Math.min(0.92, tv)), s, r: 0, c: MOTIFS[k].ink, st: S.style };
   const target = view.projectUV(u, m.y);
   const [tx, ty] = view.toClient(target.x, target.y);

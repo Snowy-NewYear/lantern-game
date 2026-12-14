@@ -3,7 +3,7 @@
 
 import { geometry } from './shapes.js';
 import { HANJI, HANJI_RGB, INK_RGB, patternAt, rng } from './palette.js';
-import { bandTile, isBand, isSprite, rasterize, rasterizeColor } from './motifs.js';
+import { bandRaster, isBand, isSprite, rasterize, rasterizeColor } from './motifs.js';
 
 const fiberCache = new Map();
 
@@ -308,18 +308,12 @@ export class Skin {
     const yIdx = (x, y) => y * W + x;
 
     if (isBand(m.k)) {
-      const t = bandTile(m.k);
-      const scale = Math.max(1, Math.round((m.s * H) / t.h));
-      const bh = t.h * scale;
+      const br = bandRaster(m.k, m.s * H, W);
+      const bh = br.h;
       const y0 = Math.round(m.y * H - bh / 2);
-      const reps = Math.max(1, Math.round(W / (t.w * scale)));
-      const cellW = W / reps;
       for (let y = 0; y < bh; y++) {
         for (let x = 0; x < W; x++) {
-          const local = ((x % cellW) / cellW) * t.w;
-          const tx = Math.min(t.w - 1, Math.floor(local));
-          const ty = Math.floor(y / scale);
-          if (!t.at(tx, ty)) continue;
+          if (!br.a[y * W + x]) continue;
           if (m.st === 'stamp' && hash(x, y, seed) < 0.07) continue;
           put(x, y0 + y, cr, cg, cb, 255);
         }
@@ -422,9 +416,7 @@ export class Skin {
 /** 문양이 텍스처에서 차지하는 네모 (px). 띠 문양은 한 바퀴 전체 */
 export function motifRect(m, W, H) {
   if (isBand(m.k)) {
-    const t = bandTile(m.k);
-    const scale = Math.max(1, Math.round((m.s * H) / t.h));
-    const bh = t.h * scale;
+    const bh = bandRaster(m.k, m.s * H, W).h;
     const y0 = Math.round(m.y * H - bh / 2);
     return { x0: 0, x1: W, y0, y1: y0 + bh };
   }
