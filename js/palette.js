@@ -10,10 +10,10 @@ export const HANJI = [
   // 문양 한지 (바탕색 + 무늬). 무늬는 텍스처 픽셀 단위로 그린다 (pattern 함수)
   { id: 'ipsae', name: '잎새', hex: '#dadcc2', group: '문양', pattern: 'leaves' },
   { id: 'kkotip', name: '꽃잎', hex: '#f8f4f1', group: '문양', pattern: 'petals' },
-  { id: 'purunkkot', name: '푸른꽃', hex: '#6f8fcf', group: '문양', pattern: 'bluefloral' },
-  { id: 'pulgyeol', name: '풀결', hex: '#f6f8f1', group: '문양', pattern: 'swirl' },
+  { id: 'ipmaek', name: '잎맥', hex: '#f8f2f2', group: '문양', pattern: 'skeleton' },
+  { id: 'dak', name: '닥껍질', hex: '#f4ecd9', group: '문양', pattern: 'flecks' },
   { id: 'norankkot', name: '노란꽃', hex: '#f6f0e1', group: '문양', pattern: 'yellowfloral' },
-  { id: 'tulip', name: '튤립', hex: '#3b2b27', group: '문양', pattern: 'tulip' },
+  { id: 'gureum', name: '구름결', hex: '#efe9e7', group: '문양', pattern: 'cloudfiber' },
 ];
 
 export const INK = [
@@ -46,7 +46,7 @@ export function rng(seed) {
   };
 }
 
-// 문양 한지 — 보내 주신 한지 견본(잎새·꽃잎·푸른 꽃·풀결·노란 꽃·튤립)을 참고한 무늬
+// 문양 한지 — 보내 주신 한지 견본(잎새·꽃잎·잎맥·닥껍질·노란 꽃·구름결)을 참고한 무늬
 const h2 = (i, j, k = 0) => {
   let h = (i * 374761393 + j * 668265263 + k * 1442695041) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -102,24 +102,33 @@ export function patternAt(kind, x, y, s = 2) {
     case 'petals':
       // 흰 바탕에 분홍 꽃잎이 드문드문
       return scatter(X, Y, 14, (dx, dy, a, b) => (b < 0.7 && inEllipse(dx, dy, a * Math.PI, 2.4, 1.6) ? (b < 0.35 ? [222, 150, 176] : [196, 110, 140]) : null));
-    case 'bluefloral': {
-      // 파란 바탕에 남색·흰 꽃과 작은 잎
-      return scatter(X, Y, 10, (dx, dy, a, b) => {
-        const f = flower5(dx, dy, 4, a * 6);
-        if (f === 'c') return [240, 214, 120];
-        if (f === 'p') return b < 0.5 ? [36, 46, 96] : [232, 238, 248];
-        if (inEllipse(dx - 4, dy + 3, 0.6, 2.2, 0.9)) return [40, 62, 70];
+    case 'skeleton':
+      // 흰 바탕에 분홍 잎맥만 남은 잎 (테두리·가운데 잎맥·곁맥)
+      return scatter(X, Y, 20, (dx, dy, a, b) => {
+        if (b > 0.75) return null;
+        const ang = a * Math.PI;
+        const cs = Math.cos(ang);
+        const sn = Math.sin(ang);
+        const u = dx * cs + dy * sn;
+        const v = -dx * sn + dy * cs;
+        const rx = 8;
+        const ry = 3.4;
+        const e = (u * u) / (rx * rx) + (v * v) / (ry * ry);
+        if (e > 1) return Math.abs(v) < 0.4 && u < -rx && u > -rx - 3 ? [214, 132, 156] : null; // 잎자루
+        if (e > 0.72 || Math.abs(v) < 0.38) return [214, 132, 156];
+        const t = (u * 0.55 + Math.abs(v) * 0.85) % 1.6;
+        if (t < 0.22 && t > -0.22) return [228, 168, 186];
+        return [246, 220, 228];
+      });
+    case 'flecks':
+      // 아이보리 바탕에 짙은 닥나무 껍질 조각과 회색 섬유가 흩어진 한지
+      return scatter(X, Y, 6, (dx, dy, a, b) => {
+        const ang = a * Math.PI;
+        if (b < 0.4) return inEllipse(dx, dy, ang, 2.2, 0.75) ? (b < 0.2 ? [92, 38, 30] : [118, 52, 40]) : null;
+        if (b < 0.6) return inEllipse(dx, dy, ang, 1.9, 1.1) ? [188, 186, 180] : null;
+        if (b < 0.7) return dx * dx + dy * dy < 0.5 ? [120, 70, 50] : null;
         return null;
       });
-    }
-    case 'swirl': {
-      // 흰 바탕에 연두 붓결이 둥글게 휘어 지나간다
-      const r1 = Math.hypot(((X % 40) + 40) % 40 - 20, ((Y % 36) + 36) % 36 - 30);
-      const r2 = Math.hypot(((X + 17) % 34 + 34) % 34 - 4, ((Y + 9) % 30 + 30) % 30 - 26);
-      if (Math.abs(r1 - 15) < 0.8 || Math.abs(r1 - 18) < 0.6) return [150, 200, 130];
-      if (Math.abs(r2 - 13) < 0.7) return [192, 222, 160];
-      return null;
-    }
     case 'yellowfloral':
       // 크림 바탕에 노란 작은 꽃
       return scatter(X, Y, 9, (dx, dy, a, b) => {
@@ -129,13 +138,15 @@ export function patternAt(kind, x, y, s = 2) {
         if (b > 0.7 && inEllipse(dx + 3, dy + 3, 0.8, 1.8, 0.7)) return [170, 176, 150];
         return null;
       });
-    case 'tulip':
-      // 짙은 밤색 바탕에 보라 꽃봉오리와 연두 잎
-      return scatter(X, Y, 8, (dx, dy, a, b) => {
-        if (inEllipse(dx, dy - 1, 0, 1.7, 2.4) && !(dy < -2 && Math.abs(dx) < 0.5)) return b < 0.5 ? [160, 140, 206] : [128, 108, 180];
-        if (inEllipse(dx - 2, dy + 3, 0.9, 2.4, 0.9) || inEllipse(dx + 2, dy + 3, -0.9, 2.4, 0.9)) return [196, 218, 84];
-        return null;
-      });
+    case 'cloudfiber': {
+      // 연한 바탕에 하얀 섬유결이 구름처럼 흐르는 운용지
+      const v1 = Math.sin(X * 0.19 + Math.sin(Y * 0.11) * 2.4) + Math.sin(Y * 0.15 + Math.sin(X * 0.07) * 2);
+      const v2 = Math.sin(X * 0.33 + Y * 0.1 + Math.sin(Y * 0.23) * 1.6);
+      if (Math.abs(v1 - 0.6) < 0.09) return [255, 255, 255];
+      if (Math.abs(v1 + 0.9) < 0.06) return [250, 248, 247];
+      if (Math.abs(v2 - 0.2) < 0.05) return [252, 250, 249];
+      return null;
+    }
   }
   return null;
 }
