@@ -173,31 +173,7 @@ function layout() {
   Object.assign(hiC.style, { width: `${bgC.width * P}px`, height: `${bgC.height * P}px` });
   placeStage();
   bgStatic = null;
-  layoutSkyImage(vw, vh);
   if (scene) scene.resize?.();
-}
-
-/**
- * 밤하늘 배경(윷놀이 시작 화면의 마을 그림 761×350)을 화면 아래쪽에 깐다.
- * 세로 화면에서는 가운데만 보이면 한옥이 잘리므로, 왼쪽 한옥·오른쪽 한옥 쪽을 반씩 이어 붙인다.
- */
-function layoutSkyImage(vw, vh) {
-  const box = $('#skyimg');
-  const [l, r] = box.querySelectorAll('i');
-  const h = Math.round(Math.min(vh * 0.46, Math.max(vh * 0.36, (vw / 2 / 230) * 350)));
-  const w = (761 * h) / 350;
-  box.style.setProperty('--skyh', `${h}px`);
-  if (w <= vw * 1.15) {
-    // 넓은 화면: 그림 한 장을 화면 가득 (윷놀이 시작 화면처럼)
-    box.style.setProperty('--skyh', `${vh}px`);
-    l.className = 'c';
-    l.style.width = '';
-    r.style.display = 'none';
-  } else {
-    l.className = 'l';
-    r.style.display = '';
-    l.style.width = r.style.width = `${Math.ceil(vw / 2) + 1}px`;
-  }
 }
 
 /** 풍등이 놓일 자리 = 위 제목 아래 ~ 아래 쟁반 위 */
@@ -1331,7 +1307,8 @@ function startSky() {
   const sk = new SkyScene(bgC, hiC);
   scene = sk;
   const topPad = Math.round(($('#top').getBoundingClientRect().bottom + 30) / L.P);
-  sk.init(bgC.width, bgC.height, topPad, Math.round(bgC.height * 0.5));
+  sk.init(bgC.width, bgC.height, topPad, Math.round(bgC.height * 0.42));
+  sk.setBackdrop(playerAnimal());
   wind(true);
   const flown = store.loadMine().filter((r) => r.flown);
   const status = el('div', { class: 'status', style: { top: `calc(${$('#top').getBoundingClientRect().bottom + 4}px)` } }, flown.length ? `${flown.length}개의 소원이 떠 있어요` : '아직 날린 풍등이 없어요');
@@ -1399,6 +1376,7 @@ function startBox() {
   tray.replaceChildren();
   const sk = new SkyScene(bgC);
   sk.init(bgC.width, bgC.height);
+  sk.setBackdrop(playerAnimal());
   sk.setItems([]);
   scene = sk;
   const top = $('#top').getBoundingClientRect().bottom + 4;

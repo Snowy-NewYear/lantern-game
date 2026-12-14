@@ -3,8 +3,28 @@
 import { drawHanok, drawRidge, drawSkyBand, drawSnow, drawStars, makeFlakes, makeStars, nightTint } from './scenes.js';
 import { scenePixel } from './pixel.js';
 import { lanternSprite } from './view.js';
+import { ANIMALS } from './village.js';
 import { geometry } from './shapes.js';
 import { rng } from './palette.js';
+
+/** 밤하늘 아래 뒷모습: 어둡게 + 머리 위쪽에 풍등 불빛이 닿은 따뜻한 테두리 */
+function backlit(img, k) {
+  const c = nightTint(img, k, '#141a38');
+  const g = c.getContext('2d');
+  const d = g.getImageData(0, 0, c.width, c.height);
+  const a = (x, y) => (y < 0 ? 0 : d.data[(y * c.width + x) * 4 + 3]);
+  const rim = [];
+  for (let x = 0; x < c.width; x++)
+    for (let y = 0; y < c.height; y++) {
+      if (a(x, y) > 100) {
+        if (a(x, y - 1) < 100) rim.push([x, y]);
+        break;
+      }
+    }
+  g.fillStyle = 'rgba(255,196,120,.75)';
+  for (const [x, y] of rim) g.fillRect(x, y, 1, 1);
+  return c;
+}
 
 const loadImg = (src) =>
   new Promise((ok) => {
@@ -246,7 +266,70 @@ export class SkyScene {
     this.top = topPad;
     this.bottom = bottomPad;
     this.flakes = makeFlakes(Math.round((W * H) / 520), W, H, 2);
-    this.stars = makeStars(Math.round(W * H * 0.003), W, H * 0.7, 12);
+    this.stars = makeStars(Math.round(W * H * 0.004), W, H * 0.75, 12);
+    this.ground = H - Math.max(34, Math.round(H * 0.13)); // 눈밭 높이 (아래 버튼 위)
+  }
+
+  /**
+   * 배경: 마을과 같은 겨울밤 — 먼 산, 눈 덮인 소나무·매화나무, 눈밭.
+   * 그 앞에 마을 친구들(12지 동물)이 뒷모습으로 모여 하늘의 풍등을 올려다본다.
+   */
+  async setBackdrop(animal) {
+    const { W, H } = this;
+    const A = await loadNightAssets(animal);
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d');
+    drawSkyBand(g, W, H, 0, H * 1.05);
+    const gy = this.ground;
+    drawRidge(g, W, gy - 26, 30, '#1c2647', '#b9c4e6', 7);
+    drawRidge(g, W, gy - 12, 18, '#222e55', '#d2daf2', 11);
+    // 나무: 양 끝은 크게, 가운데 뒤쪽은 작게
+    const tree = (img, x, yOff = 0, k = 1) => {
+      if (!img) return;
+      g.globalAlpha = k;
+      g.drawImage(img, Math.round(x), Math.round(gy - img.height + yOff));
+      g.globalAlpha = 1;
+    };
+    tree(A.pine2, W * 0.22 - 36, 4, 0.75);
+    tree(A.plum2, W * 0.62 - 48, 6, 0.75);
+    tree(A.pine, -Math.round((A.pine?.width || 0) * 0.5), 8);
+    tree(A.plum, W - Math.round((A.plum?.width || 0) * 0.45), 8);
+    // 눈밭
+    g.fillStyle = '#d9e1f4';
+    g.fillRect(0, gy, W, H - gy);
+    g.fillStyle = '#c4cee9';
+    const r = rng(31);
+    for (let i = 0; i < W * 0.7; i++) g.fillRect(Math.floor(r() * W), gy + 2 + Math.floor(r() * (H - gy)), 2 + Math.floor(r() * 5), 1);
+    g.fillStyle = '#eef2fd';
+    for (let x = 0; x < W; x++) g.fillRect(x, gy + Math.round(Math.sin(x * 0.07) * 1.5), 1, 2);
+    this.backdrop = c;
+    // 구경하는 친구들 (내 동물이 가운데)
+    const others = ANIMALS.filter((a) => a !== animal);
+    const rr = rng(hashStr(animal) + 5);
+    const pick = [];
+    while (pick.length < 4) {
+      const a = others[Math.floor(rr() * others.length)];
+      if (!pick.includes(a)) pick.push(a);
+    }
+    const names = [pick[0], pick[1], animal, pick[2], pick[3]];
+    const imgs = await Promise.all(names.map((a) => (a === animal ? A.ch : loadImg(`assets/chars/${a}_idle_up.png`))));
+    const n = names.length;
+    this.watchers = imgs
+      .map((img, i) => {
+        if (!img) return null;
+        const back = i % 2 === 1; // 사이사이는 한 줄 뒤
+        return {
+          img: backlit(img, back ? 0.5 : 0.62),
+          x: Math.round(((i + 0.5) / n) * W + (rr() - 0.5) * 6),
+          y: gy + (back ? 2 : 10),
+          p: rr() * 6,
+          back,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => (a.back === b.back ? 0 : a.back ? -1 : 1));
   }
 
   /** recs: [{ key, design, mine(=방금 날린 것), ... }] — 화면 안 칸에 겹치지 않게 놓는다 */
@@ -303,9 +386,13 @@ export class SkyScene {
 
   draw() {
     const { g, W, H, t } = this;
-    // 배경은 마을 그림(#skyimg, 윷놀이 시작 화면과 같은 그림). 여기서는 눈만 내린다
-    g.clearRect(0, 0, W, H);
+    if (this.backdrop) g.drawImage(this.backdrop, 0, 0);
+    else drawSkyBand(g, W, H, 0, H * 1.05);
     drawStars(g, this.stars, 0, H, t, W);
+    for (const w of this.watchers || []) {
+      const bob = Math.sin(t * 1.3 + w.p) > 0.6 ? -1 : 0;
+      g.drawImage(w.img, w.x - 16, w.y - 30 + bob);
+    }
     drawSnow(g, this.flakes, W, H, t);
     const K = this.hi ? 2 : 1;
     const hg = this.hi ? this.hi.getContext('2d') : g;
