@@ -2,7 +2,7 @@
 
 import { geometry, PROF_N, SECT_N, TEX_S } from './shapes.js';
 import { LanternRenderer, FacePicker } from './render.js';
-import { Skin } from './skin.js';
+import { Skin, motifRect } from './skin.js';
 import { scenePixel } from './pixel.js';
 
 export class LanternView {
@@ -22,6 +22,7 @@ export class LanternView {
     this.mode = 'paper';
     this.reveal = {};
     this.selHit = 0;
+    this.selIdx = -1;
     this.design = null;
     this.dirty = true;
     this.W = 10;
@@ -84,10 +85,11 @@ export class LanternView {
       moving = true;
     }
     const anim = Object.keys(this.reveal).length > 0;
-    const blink = Math.floor(t * 4);
-    const blinkChanged = this.selHit > 0 && blink !== this.lastBlink;
-    this.lastBlink = blink;
-    return moving || anim || this.light > 0.001 || blinkChanged || this.dirty;
+    // 불빛 흔들림은 초당 12번만 다시 그린다 (휴대폰 배터리)
+    const fl = Math.floor(t * 12);
+    const flick = this.light > 0.001 && fl !== this.lastFlick;
+    this.lastFlick = fl;
+    return moving || anim || flick || this.dirty;
   }
 
   draw(t) {
@@ -129,6 +131,20 @@ export class LanternView {
     }
     this.tmp.getContext('2d').putImageData(img, 0, 0);
     g.drawImage(this.tmp, 0, 0);
+    // 고른 문양: 연한 회색 네모 테두리
+    const sm = this.selIdx >= 0 ? this.design.motifs[this.selIdx] : null;
+    if (sm) {
+      const b = this.motifBox(sm);
+      if (b) {
+        g.save();
+        g.strokeStyle = 'rgba(225,225,225,.95)';
+        g.lineWidth = 1;
+        g.strokeRect(Math.round(b.x0) + 0.5, Math.round(b.y0) + 0.5, Math.round(b.x1 - b.x0), Math.round(b.y1 - b.y0));
+        g.fillStyle = 'rgba(225,225,225,.95)';
+        for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
+        g.restore();
+      }
+    }
     this.dirty = false;
   }
 
@@ -175,6 +191,41 @@ export class LanternView {
     if (!hit) return null;
     const W = this.skin.W;
     return { tx: hit.ti % W, ty: Math.floor(hit.ti / W), face: hit.face, front: hit.facing >= 0 };
+  }
+
+  /** 끌며 붙이기: 지금 각도로 면 지도를 한 번 그려 둔다 → facePick으로 여러 번 고른다 */
+  preparePick() {
+    this.picker.prepare({ shape: this.design.shape, angle: this.angle, elev: this.elev, S: this.S, cx: this.cx, cy: this.cy, W: this.W, H: this.H });
+  }
+  facePick(ax, ay) {
+    return this.picker.pick(ax, ay);
+  }
+
+  /**
+   * 문양이 화면에서 차지하는 네모 영역 (아트 좌표). 앞에서 안 보이면 null.
+   * 텍스처 위 문양 네모의 점들을 풍등 표면에 올려 화면으로 옮긴 뒤 감싼다.
+   */
+  motifBox(m) {
+    const r = motifRect(m, this.skin.W, this.skin.H);
+    if (!r) return null;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    const N = 9;
+    for (let i = 0; i <= N; i++)
+      for (let j = 0; j <= N; j++) {
+        const tx = r.x0 + ((r.x1 - r.x0) * i) / N;
+        const ty = r.y0 + ((r.y1 - r.y0) * j) / N;
+        const p = this.projectUV(tx / this.skin.W, Math.max(0, Math.min(1, ty / this.skin.H)));
+        if (!p.front) continue;
+        x0 = Math.min(x0, p.x);
+        y0 = Math.min(y0, p.y);
+        x1 = Math.max(x1, p.x);
+        y1 = Math.max(y1, p.y);
+      }
+    if (x0 === Infinity) return null;
+    return { x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2 };
   }
 
   /** 한지가 없어도 면 번호 찾기 */

@@ -1019,11 +1019,44 @@ textarea.write {
 .fire-btn canvas {
   image-rendering: pixelated;
 }
-.fire-btn.lit {
+.fire-btn.press {
   animation: none;
+  transform: scale(0.92);
+  box-shadow: 0 0 0 3px rgba(40, 24, 16, 0.6), 0 0 34px rgba(255, 190, 80, 0.95);
+}
+.fire-btn {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.fly-ui {
+  flex-direction: column;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+.fly-ui.lit {
   opacity: 0;
-  transform: scale(1.4);
-  transition: opacity 0.6s, transform 0.6s;
+  transition: opacity 0.6s;
+}
+/* 불 붙이기 게이지 (픽셀 막대) */
+.gauge {
+  width: 180px;
+  height: 16px;
+  padding: 2px;
+  background: #2a1a12;
+  border: 2px solid #f2c46a;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+  opacity: 0.35;
+  transition: opacity 0.2s;
+}
+.gauge.on {
+  opacity: 1;
+}
+.gauge i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: repeating-linear-gradient(90deg, #ffd35a 0 6px, #f08a2c 6px 8px);
 }
 @keyframes flicker {
   to {

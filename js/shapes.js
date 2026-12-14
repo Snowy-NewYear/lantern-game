@@ -84,7 +84,6 @@ export const SHAPES = [
     section: { kind: 'poly', n: 4, rot: Math.PI / 4 },
     scaleXZ: 0.82,
     profile: [[1, 0, 'sharp'], [1, 2.25, 'sharp'], [0, 2.25, 'sharp']],
-    bands: [{ name: '옆면', to: 1 }],
     rings: [0, 2.25],
     burnerR: 0.55,
   },
@@ -106,7 +105,6 @@ export const SHAPES = [
       pts.push([0, top[1] + 0.08]);
       return pts;
     },
-    bands: [{ name: '옆면', to: 1 }],
     ringYs: 'auto',
     ringAngles: [-62, -30, 0, 30],
     burnerR: 0.4,
@@ -118,7 +116,6 @@ export const SHAPES = [
     section: { kind: 'poly', n: 8, rot: Math.PI / 8 },
     scaleXZ: 1,
     profile: [[0.6, 0, 'sharp'], [0.78, 0.6], [0.95, 1.25], [1, 1.62], [0.9, 2.02], [0.62, 2.22, 'sharp'], [0, 2.26, 'sharp']],
-    bands: [{ name: '옆면', to: 1 }],
     rings: [0, 1.62, 2.22],
     burnerR: 0.5,
   },
@@ -129,7 +126,6 @@ export const SHAPES = [
     section: { kind: 'poly', n: 6, rot: 0 },
     scaleXZ: 0.95,
     profile: [[1, 0, 'sharp'], [1, 1.32, 'sharp'], [1.24, 1.34, 'sharp'], [0.82, 1.74], [0.34, 2.06, 'sharp'], [0.34, 2.16, 'sharp'], [0, 2.16, 'sharp']],
-    bands: [{ name: '벽', toY: 1.33 }, { name: '지붕', to: 1 }],
     rings: [0, 1.32, 1.34, 2.06],
     burnerR: 0.55,
   },
@@ -140,7 +136,6 @@ export const SHAPES = [
     section: { kind: 'poly', n: 4, rot: Math.PI / 4 },
     scaleXZ: 1,
     profile: [[0.2, 0, 'sharp'], [1, 1.08, 'sharp'], [0.05, 2.36, 'sharp'], [0, 2.36, 'sharp']],
-    bands: [{ name: '아랫면', toY: 1.08 }, { name: '윗면', to: 1 }],
     rings: [0, 1.08],
     burnerR: 0.14,
   },
@@ -151,7 +146,6 @@ export const SHAPES = [
     section: { kind: 'flower', n: 5 },
     scaleXZ: 1.04,
     profile: [[0.9, 0, 'sharp'], [0.98, 0.55], [1, 1.0], [0.94, 1.5, 'sharp'], [0, 1.5, 'sharp']],
-    bands: [{ name: '옆면', to: 1 }],
     rings: [0, 1.5],
     burnerR: 0.5,
   },
@@ -243,18 +237,6 @@ export function geometry(id) {
     for (let i = 1; i < PROF_N; i++) if (PY[i] >= y - 1e-6) return i / (PROF_N - 1);
     return 1;
   };
-  const bandTo = sh.bands.map((b) => (b.toY !== undefined ? vAtY(b.toY) : b.to));
-  const bandOf = (v) => {
-    for (let b = 0; b < bandTo.length; b++) if (v <= bandTo[b] + 1e-6) return b;
-    return bandTo.length - 1;
-  };
-  // 텍스처 기준(위→아래) 띠 경계 tv
-  const bandsTv = bandTo.map((to, b) => {
-    const from = b === 0 ? 0 : bandTo[b - 1];
-    return { name: sh.bands[b].name, tvTop: 1 - to, tvBot: 1 - from };
-  });
-  const faceCount = n * sh.bands.length;
-
   // ── 고리(가로 골조)의 옆선 위치
   let ringVs = [];
   if (sh.ringAngles) {
@@ -266,6 +248,28 @@ export function geometry(id) {
   } else {
     ringVs = sh.rings.map((y) => (y <= 0 ? 0 : vAtY(y)));
   }
+
+  // ── 띠: 뼈대(가로 고리)로 나뉜 구역. 너무 얇은 구역은 이웃과 합친다
+  const cuts = [...ringVs].filter((v) => v > 0.03 && v < 0.97).sort((x, y) => x - y);
+  const bandTo = [];
+  let prev = 0;
+  for (const v of cuts) {
+    if (v - prev < 0.06) continue;
+    bandTo.push(v);
+    prev = v;
+  }
+  if (bandTo.length && 1 - bandTo[bandTo.length - 1] < 0.06) bandTo.pop();
+  bandTo.push(1);
+  const bandOf = (v) => {
+    for (let b = 0; b < bandTo.length; b++) if (v <= bandTo[b] + 1e-6) return b;
+    return bandTo.length - 1;
+  };
+  // 텍스처 기준(위→아래) 띠 경계 tv
+  const bandsTv = bandTo.map((to, b) => {
+    const from = b === 0 ? 0 : bandTo[b - 1];
+    return { name: `${b + 1}단`, tvTop: 1 - to, tvBot: 1 - from };
+  });
+  const faceCount = n * bandTo.length;
 
   // 꼭대기 뚜껑(반지름이 0으로 모이는 곳)은 세로 골조를 그리지 않는다
   let ribTopV = 1;

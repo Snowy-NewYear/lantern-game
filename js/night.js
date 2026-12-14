@@ -138,11 +138,13 @@ export class FlyScene {
     this.ground = this.villageTop + gy + 8;
   }
 
-  /** 불 붙이기: 심지에 불이 붙고 풍등 안이 천천히 밝아진다 */
-  ignite() {
-    if (this.phase !== 'hold') return;
-    this.phase = 'lighting';
-    this.lightT = 0;
+  /** 불 붙이기 게이지 (0~1): 풍등 안이 그만큼 밝아진다 */
+  setLight(v) {
+    if (this.phase === 'hold') this.light = v;
+  }
+  setLit() {
+    this.light = 1;
+    this.phase = 'lit';
   }
 
   release() {
@@ -155,14 +157,6 @@ export class FlyScene {
   update(dt) {
     if (!this.ready) return;
     this.t += dt;
-    if (this.phase === 'lighting') {
-      this.lightT += dt;
-      this.light = Math.min(1, this.lightT / 2.6);
-      if (this.light >= 1) {
-        this.phase = 'lit';
-        this.onLit?.();
-      }
-    }
     if (this.phase === 'rise') {
       this.rise += dt;
       // 천천히 가속하다가 일정하게

@@ -438,14 +438,23 @@ export class LanternRenderer {
 export class FacePicker {
   constructor() {
     this.r = new LanternRenderer();
+    this.fakes = {};
+  }
+  /** 모든 면을 칠한 가짜 텍스처로 한 번 그려 둔다 (끌며 붙일 때는 한 번만) */
+  prepare(o) {
+    const g = geometry(o.shape);
+    const key = o.shape;
+    this.fakes[key] ??= { W: g.texW, H: g.texH, rgba: new Uint8ClampedArray(g.texW * g.texH * 4).fill(255), ink: null };
+    this.r.resize(o.W, o.H);
+    this.r.render({ ...o, skin: this.fakes[key], mode: 'paper', light: 0, ribs: false, outline: false, reveal: null, selHit: 0 });
+  }
+  pick(px, py) {
+    const hit = this.r.pick(Math.floor(px), Math.floor(py));
+    return hit ? hit.face : -1;
   }
   faceAt(o, px, py) {
-    const g = geometry(o.shape);
-    const fake = { W: g.texW, H: g.texH, rgba: new Uint8ClampedArray(g.texW * g.texH * 4).fill(255), ink: null };
-    this.r.resize(o.W, o.H);
-    this.r.render({ ...o, skin: fake, mode: 'paper', light: 0, ribs: false, outline: false, reveal: null, selHit: 0 });
-    const hit = this.r.pick(px, py);
-    return hit && hit.facing >= 0 ? hit.face : hit ? hit.face : -1;
+    this.prepare(o);
+    return this.pick(px, py);
   }
 }
 

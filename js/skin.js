@@ -2,7 +2,7 @@
 // rgba: 합친 색, a=0이면 한지 없음.  ink: 1=문양/글자(조명을 덜 통과)
 
 import { geometry } from './shapes.js';
-import { HANJI_RGB, INK_RGB, rng } from './palette.js';
+import { HANJI, HANJI_RGB, INK_RGB, patternAt, rng } from './palette.js';
 import { bandTile, isBand, isSprite, rasterize, rasterizeColor } from './motifs.js';
 
 const fiberCache = new Map();
@@ -57,13 +57,12 @@ function faceOfTexel(g, tx, ty, W, H) {
 /** 앞면에 글자를 쓸 수 있는 폭 (텍스처 px) */
 export function textBox(g) {
   const W = g.texW;
-  const band0 = g.bands[0];
   const H = g.texH;
   const wFrac = { square: 0.2, round: 0.22, wish: 0.24, roof: 0.2, diamond: 0.17, flower: 0.19 }[g.id] ?? 0.2;
-  // 지붕/윗면이 있는 모양은 아래 띠(벽)에만 쓴다
-  const multi = g.bands.length > 1;
-  const top = multi ? band0.tvTop : 0.12;
-  const bot = multi ? band0.tvBot : 0.95;
+  // 뼈대로 나뉜 구역 중 가장 넓은 구역에 쓴다
+  const big = g.bands.reduce((a, b) => (b.tvBot - b.tvTop > a.tvBot - a.tvTop ? b : a));
+  const top = Math.max(0.04, big.tvTop);
+  const bot = big.tvBot;
   return { w: Math.floor(W * wFrac), h: Math.floor(H * (bot - top) * 0.92), tvTop: top, tvBot: bot };
 }
 
@@ -214,7 +213,8 @@ export class Skin {
             P[i * 4 + 3] = 0;
             continue;
           }
-          const [r, gg, b] = HANJI_RGB[p];
+          const pat = HANJI[p].pattern;
+          const [r, gg, b] = (pat && patternAt(pat, x, y, 2)) || HANJI_RGB[p];
           const fv = fib[i];
           const dark = (r + gg + b) / 3 < 110;
           const k = fv === 1 ? (dark ? 1.18 : 1.05) : fv === 2 ? (dark ? 1.28 : 1.09) : fv === -1 ? 0.93 : 1;
@@ -417,4 +417,20 @@ export class Skin {
       }
     this.textBounds = { x0: ox, y0: oy, x1: ox + r.w, y1: oy + r.h, px: lay.px, lines: lay.lines.length };
   }
+}
+
+/** 문양이 텍스처에서 차지하는 네모 (px). 띠 문양은 한 바퀴 전체 */
+export function motifRect(m, W, H) {
+  if (isBand(m.k)) {
+    const t = bandTile(m.k);
+    const scale = Math.max(1, Math.round((m.s * H) / t.h));
+    const bh = t.h * scale;
+    const y0 = Math.round(m.y * H - bh / 2);
+    return { x0: 0, x1: W, y0, y1: y0 + bh };
+  }
+  const sizePx = m.s * H;
+  const r = isSprite(m.k) && m.st === 'paper' ? rasterizeColor(m.k, sizePx, m.r) : rasterize(m.k, sizePx, m.r);
+  const cx = Math.round(m.x * W);
+  const cy = Math.round(m.y * H);
+  return { x0: cx - r.cx, x1: cx - r.cx + r.w, y0: cy - r.cy, y1: cy - r.cy + r.h };
 }
