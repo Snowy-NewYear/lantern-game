@@ -314,89 +314,84 @@ function roofGeometry(sh) {
 }
 
 // ───────────────────────── 연꽃등 ─────────────────────────
-// 둥근 사발 둘레에 뾰족한 꽃잎이 세 겹으로 피고, 아래를 초록 꽃받침 잎이 받친다.
-// 꽃잎은 입체 둘레(방위각)에 놓아서 옆으로 갈수록 좁아지고 바깥으로 벌어진다.
+// 둥근 봉오리 둘레에 위를 향한 꽃잎이 비늘처럼 네 겹으로 엇갈려 덮고, 아래를 꽃받침 잎이 받친다.
+// 꽃잎은 입체 둘레(방위각)에 놓아서 옆으로 갈수록 좁아지고, 맨 아래 옆 꽃잎은 바깥으로 벌어진다.
 
 function lotusGeometry() {
   const D = Math.PI / 180;
   const petals = [];
-  const addRow = (row, azs, R, baseY, L, W, tilt) => {
+  const addRow = (row, azs, R, baseY, L, W, lean) => {
     for (const azd of azs) {
       const az = azd * D;
-      const lean = Math.sin(az) * tilt * D; // 옆 꽃잎은 바깥으로 벌어진다
-      petals.push({
-        row,
-        bx: R * Math.sin(az),
-        by: baseY - 0.12 * R * Math.cos(az),
-        ax: Math.sin(lean),
-        ay: Math.cos(lean),
-        L: L * (0.82 + 0.18 * Math.cos(az)),
-        W: W * (0.5 + 0.5 * Math.cos(az)),
-        az,
-      });
+      const a = Math.sin(az) * lean * D;
+      petals.push({ row, az, bx: R * Math.sin(az), by: baseY - 0.1 * R * Math.cos(az), ax: Math.sin(a), ay: Math.cos(a), L, W: W * (0.42 + 0.58 * Math.cos(az)) });
     }
   };
-  // 앞줄부터 (먼저 맞는 꽃잎이 앞에 있다)
-  addRow(0, [-74, -37, 0, 37, 74], 0.84, 0.6, 0.86, 0.36, 40);
-  addRow(1, [-56, -19, 19, 56], 0.6, 0.84, 0.82, 0.34, 24);
-  addRow(2, [-30, 0, 30], 0.3, 1.08, 0.68, 0.3, 12);
-  // 꽃받침 잎 (아래, 옆으로 퍼진다)
-  const leaves = [-74, -40, 0, 40, 74].map((azd) => {
-    const az = azd * D;
-    const lean = Math.PI / 2 + 0.25 - Math.abs(az) * 0.15;
-    const sgn = az === 0 ? 0 : Math.sign(az);
-    const ang = az === 0 ? 0 : sgn * lean * 0.85;
-    return { bx: 0.4 * Math.sin(az), by: 0.5, ax: Math.sin(ang), ay: az === 0 ? -1 : Math.cos(ang) * 0.3 - 0.1, L: az === 0 ? 0.3 : Math.abs(azd) > 60 ? 1.0 : 0.8, W: 0.26 * (0.6 + 0.4 * Math.cos(az)), az };
+  // 앞(아래) 줄부터 — 먼저 맞는 꽃잎이 앞에 있다
+  addRow(0, [-80, -48, -16, 16, 48, 80], 0.9, 0.48, 0.64, 0.4, 20);
+  addRow(1, [-66, -32, 0, 32, 66], 0.84, 0.7, 0.6, 0.38, 10);
+  addRow(2, [-48, -16, 16, 48], 0.66, 0.94, 0.52, 0.34, 6);
+  addRow(3, [-26, 0, 26], 0.4, 1.16, 0.44, 0.28, 3);
+  const petalW = (u) => Math.sqrt(Math.min(1, u / 0.22)) * Math.pow(1 - u, 0.7) * (1 + 0.9 * u); // 둥근 밑, 통통한 몸, 뾰족한 끝
+  const leafW = (u) => 2.6 * Math.pow(u, 0.55) * Math.pow(1 - u, 0.95);
+  const leaves = [
+    [-84, 1.04, 0.3],
+    [-50, 0.8, 0.3],
+    [0, 0.34, 0.26],
+    [50, 0.8, 0.3],
+    [84, 1.04, 0.3],
+  ].map(([azd, L, W]) => {
+    const t = azd * D;
+    // 아래 가운데는 아래로, 옆은 바깥으로 비스듬히 아래
+    const ang = Math.PI + t * 1.12;
+    return { bx: 0.18 * Math.sin(t), by: 0.42, ax: Math.sin(ang), ay: azd === 0 ? -1 : Math.cos(ang) * 0.3 + 0.05, L, W, az: t };
   });
   for (const l of leaves) {
     const n = Math.hypot(l.ax, l.ay);
     l.ax /= n;
     l.ay /= n;
   }
-  const inLeaf = (p, x, y, pointed) => {
+  const hit = (p, x, y, wf) => {
     const dx = x - p.bx;
     const dy = y - p.by;
     const u = (dx * p.ax + dy * p.ay) / p.L;
     const v = (-dx * p.ay + dy * p.ax) / p.W;
     if (u < 0 || u > 1) return null;
-    // 둥근 밑동, 뾰족한 끝
-    // 연꽃잎: 통통하게 둥글다가 끝만 살짝 뾰족
-    const w = pointed ? 2.6 * Math.pow(u, 0.55) * Math.pow(1 - u, 0.95) : 1.3 * Math.sqrt(u) * (1 - u);
+    const w = wf(u);
     if (Math.abs(v) > w) return null;
     return { u, v: v / (w || 1) };
   };
-  const lightX = -0.55;
   return {
-    yMin: 0.18,
-    yMax: 1.8,
-    xMax: 1.42,
+    yMin: 0.05,
+    yMax: 1.62,
+    xMax: 1.36,
     faceCount: petals.length + leaves.length + 1,
     at(x, y) {
-      const su = 1.3 * Math.asin(Math.max(-1, Math.min(1, x / 1.3)));
-      const sv = 1.82 - y;
+      const su = 1.2 * Math.asin(Math.max(-1, Math.min(1, x / 1.2)));
+      const sv = 1.64 - y;
       for (let k = 0; k < petals.length; k++) {
         const p = petals[k];
-        const q = inLeaf(p, x, y, true);
+        const q = hit(p, x, y, petalW);
         if (!q) continue;
-        // 볼록한 꽃잎: 가운데 밝고 가장자리 어둡게, 왼쪽 빛, 끝은 연하게
-        const shade = 0.72 + 0.22 * Math.sqrt(1 - q.v * q.v) + 0.16 * Math.cos(p.az + 0.5) - 0.06 * p.row + 0.1 * q.u + (q.v * lightX * 0.08);
+        // 볼록한 꽃잎: 가운데 밝고 양옆 어둡게, 왼쪽에서 빛, 위 줄일수록 살짝 어둡게(안쪽)
+        const shade = 0.74 + 0.2 * Math.sqrt(1 - q.v * q.v) + 0.14 * Math.cos(p.az + 0.5) - 0.04 * p.row - 0.06 * q.v;
         return { face: k, shade, su, sv };
       }
       for (let k = 0; k < leaves.length; k++) {
-        const q = inLeaf(leaves[k], x, y, true);
+        const q = hit(leaves[k], x, y, leafW);
         if (!q) continue;
-        return { face: petals.length + k, shade: 0.78 + 0.2 * Math.sqrt(1 - q.v * q.v) + 0.1 * Math.cos(leaves[k].az + 0.5), su, sv };
+        return { face: petals.length + k, shade: 0.76 + 0.2 * Math.sqrt(1 - q.v * q.v) + 0.1 * Math.cos(leaves[k].az + 0.5), su, sv };
       }
-      // 사발 몸통 (꽃잎 사이 틈을 메운다)
-      const ex = x / 0.92;
-      const ey = (y - 0.88) / 0.56;
-      if (ex * ex + ey * ey <= 1 && y > 0.42) return { face: petals.length + leaves.length, shade: 0.66 + 0.12 * Math.sqrt(Math.max(0, 1 - ex * ex)), su, sv };
+      // 봉오리 몸통 (꽃잎 틈을 메운다)
+      const ex = x / 0.94;
+      const ey = (y - 0.86) / 0.6;
+      if (ex * ex + ey * ey <= 1 && y > 0.4) return { face: petals.length + leaves.length, shade: 0.64 + 0.14 * Math.sqrt(Math.max(0, 1 - ex * ex)), su, sv };
       return null;
     },
     backRings: [],
-    burnerY: 0.46,
+    burnerY: 0.4,
     textArea() {
-      return { x0: -0.58, x1: 0.58, y0: 0.62, y1: 1.12 };
+      return { x0: -0.6, x1: 0.6, y0: 0.6, y1: 1.08 };
     },
   };
 }
@@ -552,7 +547,7 @@ const cache = new Map();
 export function geometry(id) {
   if (cache.has(id)) return cache.get(id);
   const sh = SHAPE_BY_ID[id] ?? SHAPE_BY_ID[DEFAULT_SHAPE];
-  const geo = sh.kind === 'sym' ? symGeometry(sh) : sh.kind === 'roof' ? roofGeometry(sh) : sh.kind === 'flower' ? scaled(lotusGeometry(), 1.25) : sh.kind === 'moon' ? moonGeometry() : animalGeometry();
+  const geo = sh.kind === 'sym' ? symGeometry(sh) : sh.kind === 'roof' ? roofGeometry(sh) : sh.kind === 'flower' ? scaled(lotusGeometry(), 1.18) : sh.kind === 'moon' ? moonGeometry() : animalGeometry();
   const W = Math.ceil(geo.xMax * 2 * TEX_S) + 6;
   const H = Math.ceil((geo.yMax - geo.yMin) * TEX_S) + 6;
   const x0 = -W / 2 / TEX_S;
