@@ -29,8 +29,8 @@ MINIGAMES.lamp = 'minigames/lamp/index.html';
 | 만들던 풍등 | `localStorage.sv_ldraft` (300ms마다, 화면을 떠날 때) |
 | 내 풍등들 | `localStorage.sv_lanterns` — `sv_` 접두사라 마을의 "저장하고 하기" 계정 백업(`sv_saves`)에 함께 올라가요 |
 
-소원의 밤하늘에는 모든 사람의 풍등이 한 화면에 떠요: 내가 날린 풍등 + 마을 사람(NPC) 풍등 6개(까치·소원 할매·강아지 사장님·떡국집 용·기니 훈장님·말 사장님) + 다른 사람들 풍등(최근 60개).
-다른 사람 풍등은 마을과 같은 Supabase 프로젝트의 `sv_lanterns` 테이블을 써요. **`docs/supabase_lanterns.sql`을 SQL Editor에서 한 번 실행**해야 올라가고 보여요. 테이블이 없으면 조용히 이 기기 풍등과 NPC 풍등만 보여요.
+소원의 밤하늘에는 모든 사람의 풍등이 한 화면에 떠요: 내가 날린 풍등(가운데) + 다른 사람들 풍등(최근 120개). 밤하늘은 화면 세 칸 너비라 양옆으로 밀어서 둘러보고, 눈밭 곳곳에 마을 친구들이 무리 지어 구경해요.
+다른 사람 풍등은 마을과 같은 Supabase 프로젝트의 `sv_lanterns` 테이블을 써요. **`docs/supabase_lanterns.sql`을 SQL Editor에서 한 번 실행**해야 올라가고 보여요. 테이블이 없으면 조용히 이 기기 풍등만 보여요.
 
 풍등 한 개에 저장되는 것: 고유 ID · 모양 · 면별 한지 색 · 문양(종류·색·위치·크기 배수·회전) · 표면 문구와 스타일 · 만든 시간 · 날린 시간.
 
@@ -53,7 +53,6 @@ js/app.js       화면 흐름·조작
 js/shapes.js    6가지 모양 (단면 × 옆선) · 골조 위치
 js/render.js    2D 픽셀 렌더러 (앞면만, 뒷면은 대칭)
 js/remote.js    모두의 밤하늘 (Supabase sv_lanterns)
-js/npc.js       마을 사람들 풍등
 js/skin.js      한지/문양/글자 레이어 → 텍스처
 js/motifs.js    문양 목록·픽셀화, motif-data.js(1비트 실루엣)
 js/view.js      풍등 캔버스, 작은 풍등 그림

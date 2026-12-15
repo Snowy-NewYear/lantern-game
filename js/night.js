@@ -250,6 +250,8 @@ const hashStr = (str) => {
   return h;
 };
 
+export const SKY_SPAN = 3; // 밤하늘은 화면 세 칸 너비 — 양옆으로 밀어서 둘러본다
+
 export class SkyScene {
   constructor(canvas, hi = null) {
     this.c = canvas;
@@ -258,124 +260,147 @@ export class SkyScene {
     this.items = [];
     this.t = 0;
     this.sparks = [];
+    this.camX = 0;
+    this.vel = 0;
   }
 
-  init(W, H, topPad = 30, bottomPad = 60) {
+  init(W, H, topPad = 30, bottomPad = 60, span = SKY_SPAN) {
     this.W = W;
     this.H = H;
+    this.WW = Math.round(W * span); // 세상 너비
     this.top = topPad;
     this.bottom = bottomPad;
     this.flakes = makeFlakes(Math.round((W * H) / 520), W, H, 2);
-    this.stars = makeStars(Math.round(W * H * 0.004), W, H * 0.75, 12);
+    this.stars = makeStars(Math.round(this.WW * H * 0.004), this.WW, H * 0.75, 12);
     this.ground = H - Math.max(34, Math.round(H * 0.13)); // 눈밭 높이 (아래 버튼 위)
+    this.camX = Math.round((this.WW - W) / 2); // 가운데(내 자리)에서 시작
+  }
+
+  /** 끌어서 옮기기 (dx: 화면 픽셀 단위) */
+  pan(dx) {
+    this.camX = Math.max(0, Math.min(this.WW - this.W, this.camX - dx));
+  }
+  fling(v) {
+    this.vel = v;
   }
 
   /**
    * 배경: 마을과 같은 겨울밤 — 먼 산, 눈 덮인 소나무·매화나무, 눈밭.
-   * 그 앞에 마을 친구들(12지 동물)이 뒷모습으로 모여 하늘의 풍등을 올려다본다.
+   * 넓은 눈밭 곳곳에 마을 친구들(12지 동물)이 무리 지어 뒷모습으로 풍등을 올려다본다. 내 가족은 가운데.
    */
   async setBackdrop(animal) {
-    const { W, H } = this;
+    const { W, H, WW } = this;
     const A = await loadNightAssets(animal);
     const c = document.createElement('canvas');
-    c.width = W;
+    c.width = WW;
     c.height = H;
     const g = c.getContext('2d');
-    drawSkyBand(g, W, H, 0, H * 1.05);
+    drawSkyBand(g, WW, H, 0, H * 1.05);
     const gy = this.ground;
-    drawRidge(g, W, gy - 26, 30, '#1c2647', '#b9c4e6', 7);
-    drawRidge(g, W, gy - 12, 18, '#222e55', '#d2daf2', 11);
-    // 나무: 양 끝은 크게, 가운데 뒤쪽은 작게
+    drawRidge(g, WW, gy - 26, 30, '#1c2647', '#b9c4e6', 7);
+    drawRidge(g, WW, gy - 12, 18, '#222e55', '#d2daf2', 11);
     const tree = (img, x, yOff = 0, k = 1) => {
       if (!img) return;
       g.globalAlpha = k;
       g.drawImage(img, Math.round(x), Math.round(gy - img.height + yOff));
       g.globalAlpha = 1;
     };
-    tree(A.pine2, W * 0.22 - 36, 4, 0.75);
-    tree(A.plum2, W * 0.62 - 48, 6, 0.75);
-    tree(A.pine, -Math.round((A.pine?.width || 0) * 0.5), 8);
-    tree(A.plum, W - Math.round((A.plum?.width || 0) * 0.45), 8);
-    // 눈밭
+    // 뒤쪽 작은 나무들을 고르게, 앞쪽 큰 나무는 무리 사이사이에
+    const tr = rng(77);
+    for (let x = 20; x < WW; x += 90 + tr() * 70) tree(tr() < 0.5 ? A.pine2 : A.plum2, x - 40, 5, 0.72);
+    const bigs = [0, 0.34, 0.66, 1];
+    bigs.forEach((f, k) => {
+      const img = k % 2 ? A.plum : A.pine;
+      if (img) tree(img, f * WW - img.width * 0.5, 8);
+    });
     g.fillStyle = '#d9e1f4';
-    g.fillRect(0, gy, W, H - gy);
+    g.fillRect(0, gy, WW, H - gy);
     g.fillStyle = '#c4cee9';
     const r = rng(31);
-    for (let i = 0; i < W * 0.7; i++) g.fillRect(Math.floor(r() * W), gy + 2 + Math.floor(r() * (H - gy)), 2 + Math.floor(r() * 5), 1);
+    for (let i = 0; i < WW * 0.7; i++) g.fillRect(Math.floor(r() * WW), gy + 2 + Math.floor(r() * (H - gy)), 2 + Math.floor(r() * 5), 1);
     g.fillStyle = '#eef2fd';
-    for (let x = 0; x < W; x++) g.fillRect(x, gy + Math.round(Math.sin(x * 0.07) * 1.5), 1, 2);
+    for (let x = 0; x < WW; x++) g.fillRect(x, gy + Math.round(Math.sin(x * 0.07) * 1.5), 1, 2);
     this.backdrop = c;
-    // 구경하는 친구들 (내 동물이 가운데)
-    const others = ANIMALS.filter((a) => a !== animal);
+
+    // 구경하는 친구들: 화면 한 칸마다 무리 2~3개 (연인 2 · 가족 3 · 친구 2~4), 가운데 무리에 나
     const rr = rng(hashStr(animal) + 5);
-    // 무리 지어 함께 구경한다: 연인(2) · 내 가족(3, 내가 가운데) · 넓은 화면이면 친구(2)
-    const sizes = W >= 240 ? [2, 3, 2] : [2, 3];
-    const need = sizes.reduce((s, k) => s + k, 0) - 1;
-    const pick = [];
-    while (pick.length < need) {
-      const a = others[Math.floor(rr() * others.length)];
-      if (!pick.includes(a)) pick.push(a);
-    }
+    const nGroups = Math.max(5, Math.round(WW / 70));
+    const mid = Math.floor(nGroups / 2);
     const groups = [];
-    let pi = 0;
-    for (const k of sizes) {
-      if (k === 3) groups.push([pick[pi++], animal, pick[pi++]]);
-      else groups.push(pick.slice(pi, (pi += k)));
+    for (let gi = 0; gi < nGroups; gi++) {
+      const k = gi === mid ? 3 : [2, 3, 2, 4, 1, 3][Math.floor(rr() * 6)];
+      const grp = [];
+      while (grp.length < k) {
+        const a = ANIMALS[Math.floor(rr() * ANIMALS.length)];
+        if (!grp.includes(a) && a !== animal) grp.push(a);
+      }
+      if (gi === mid) grp[1] = animal;
+      groups.push({ grp, me: gi === mid });
     }
-    const all = groups.flat();
-    const imgs = await Promise.all(all.map((a) => (a === animal ? A.ch : loadImg(`assets/chars/${a}_idle_up.png`))));
-    const gap = 15; // 어깨가 닿을 만큼 가깝게
+    const uniq = [...new Set(groups.flatMap((x) => x.grp))];
+    const imgMap = {};
+    const loaded = await Promise.all(uniq.map((a) => (a === animal ? A.ch : loadImg(`assets/chars/${a}_idle_up.png`))));
+    uniq.forEach((a, k) => (imgMap[a] = loaded[k]));
+    const gap = 15;
     const list = [];
-    let idx = 0;
-    groups.forEach((grp, gi) => {
-      const cx = ((gi + 0.5) / groups.length) * W + (rr() - 0.5) * 6;
-      const gp = rr() * 6; // 한 무리는 같이 들썩인다
+    groups.forEach(({ grp, me }, gi) => {
+      const cx = ((gi + 0.5) / nGroups) * WW + (me ? 0 : (rr() - 0.5) * 22);
+      const gp = rr() * 6;
+      const far = !me && rr() < 0.35; // 몇 무리는 조금 뒤에 (작은 높이 차이)
       grp.forEach((a, j) => {
-        const img = imgs[idx++];
+        const img = imgMap[a];
         if (!img) return;
-        const mid = grp.length === 3 && j === 1;
-        const back = grp.length === 3 && !mid;
+        const midJ = grp.length === 3 && j === 1;
+        const back = far || (grp.length === 3 && !midJ);
         list.push({
           img: backlit(img, back ? 0.55 : 0.62),
           x: Math.round(cx + (j - (grp.length - 1) / 2) * gap),
-          y: gy + (mid ? 11 : back ? 7 : 9 + (j % 2)),
+          y: gy + (far ? 5 : midJ ? 11 : back ? 7 : 9 + (j % 2)),
           p: gp + j * 0.25,
           back,
         });
       });
     });
-    this.watchers = list.sort((a, b) => (a.back === b.back ? 0 : a.back ? -1 : 1));
+    this.watchers = list.sort((a, b) => (a.back === b.back ? a.y - b.y : a.back ? -1 : 1));
   }
 
-  /** recs: [{ key, design, mine(=방금 날린 것), ... }] — 화면 안 칸에 겹치지 않게 놓는다 */
+  /** recs: [{ key, design, mine }] — 넓은 하늘에 칸을 나눠 겹치지 않게 놓는다. 내 풍등은 가운데부터 */
   setItems(recs) {
-    const { W, H } = this;
-    const n = Math.max(1, recs.length);
+    const { WW, H, W } = this;
     const areaH = Math.max(40, H - this.top - this.bottom);
-    const cols = Math.max(1, Math.round(Math.sqrt((n * W) / areaH)));
-    const rows = Math.ceil(n / cols);
-    const cw = W / cols;
+    // 화면 한 칸에 4×3 = 12자리씩 (풍등이 더 많으면 칸을 더 잘게)
+    const n = Math.max(1, recs.length);
+    let cols = SKY_SPAN * 4;
+    let rows = 3;
+    while (cols * rows < n) {
+      if (cols / SKY_SPAN <= rows * 1.3) cols += SKY_SPAN;
+      else rows++;
+    }
+    const cw = WW / cols;
     const ch = areaH / rows;
     const cell = Math.min(cw, ch);
+    // 가운데 칸부터 바깥으로 채운다 → 내 풍등이 처음 보이는 화면에
+    const slots = [];
+    for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) slots.push({ cx, cy, d: Math.abs((cx + 0.5) * cw - WW / 2) + cy * 4 });
+    const rnd = rng(9);
+    slots.sort((a, b) => a.d - b.d + (rnd() - 0.5) * cw * 0.8);
+    void W;
     this.items = recs.map((rec, i) => {
       const r = rng(hashStr(rec.key));
-      const cx = i % cols;
-      const cy = Math.floor(i / cols);
-      // 줄마다 반 칸 어긋나게 (벌집 배치)
-      const shift = rows > 1 && cy % 2 ? cw * 0.25 : -cw * 0.0;
+      const { cx, cy } = slots[i % slots.length];
+      const shift = cy % 2 ? cw * 0.25 : 0;
       return {
         rec,
         key: rec.key,
-        x: (cx + 0.5) * cw + shift + (r() - 0.5) * cw * 0.2,
-        y: this.top + (cy + 0.5) * ch + (r() - 0.5) * ch * 0.15,
+        x: (cx + 0.5) * cw + shift + (r() - 0.5) * cw * 0.25,
+        y: this.top + (cy + 0.5) * ch + (r() - 0.5) * ch * 0.2,
         depth: 0.75 + r() * 0.25,
         p: r() * 6,
-        angle: 0.3 + r() * 0.6,
         S: Math.max(6, Math.min(19, cell * 0.3)),
         spr: null,
       };
     });
-    this.queue = [...this.items];
+    this.queue = [...this.items].sort((a, b) => Math.abs(a.x - this.camX - this.W / 2) - Math.abs(b.x - this.camX - this.W / 2));
   }
 
   bake(budgetMs = 12) {
@@ -384,7 +409,7 @@ export class SkyScene {
     while (this.queue?.length && performance.now() - t0 < budgetMs) {
       const it = this.queue.shift();
       const S = Math.round(it.S * it.depth * K);
-      it.spr = lanternSprite(it.rec.design, { S, light: 1, angle: it.angle, elev: 0.18, pad: Math.round(S * 1.1) });
+      it.spr = lanternSprite(it.rec.design, { S, light: 1, pad: Math.round(S * 1.1) });
     }
   }
 
@@ -395,31 +420,40 @@ export class SkyScene {
 
   update(dt) {
     this.t += dt;
+    if (Math.abs(this.vel) > 2) {
+      this.pan(this.vel * dt);
+      this.vel *= Math.pow(0.05, dt);
+    } else this.vel = 0;
     this.bake();
     this.sparks = this.sparks.filter((s) => (s.life -= dt) > 0);
   }
 
   draw() {
     const { g, W, H, t } = this;
-    if (this.backdrop) g.drawImage(this.backdrop, 0, 0);
+    const cam = Math.round(this.camX);
+    if (this.backdrop) g.drawImage(this.backdrop, -cam, 0);
     else drawSkyBand(g, W, H, 0, H * 1.05);
-    drawStars(g, this.stars, 0, H, t, W);
+    g.save();
+    g.translate(-cam, 0);
+    drawStars(g, this.stars, 0, H, t, this.WW);
     for (const w of this.watchers || []) {
+      if (w.x < cam - 20 || w.x > cam + W + 20) continue;
       const bob = Math.sin(t * 1.3 + w.p) > 0.6 ? -1 : 0;
       g.drawImage(w.img, w.x - 16, w.y - 30 + bob);
     }
+    g.restore();
     drawSnow(g, this.flakes, W, H, t);
     const K = this.hi ? 2 : 1;
     const hg = this.hi ? this.hi.getContext('2d') : g;
     if (this.hi) hg.clearRect(0, 0, this.hi.width, this.hi.height);
     for (const it of this.items) {
-      if (!it.spr) continue;
-      const [sx, sy] = this.pos(it);
-      it.sx = sx;
+      const [wx, sy] = this.pos(it);
+      it.sx = wx;
       it.sy = sy;
+      const sx = wx - this.camX;
+      if (!it.spr || sx < -30 || sx > W + 30) continue;
       hg.drawImage(it.spr, Math.round(sx * K - it.spr.width / 2), Math.round(sy * K - it.spr.height / 2));
       if (it.rec.mine) {
-        // 방금 날린 풍등: 둘레에 반짝이는 별빛
         const rr = it.spr.width * 0.36;
         for (let k = 0; k < 4; k++) {
           const a = t * 1.2 + (k * Math.PI) / 2;
@@ -432,14 +466,21 @@ export class SkyScene {
         }
       }
     }
+    // 양옆에 더 있다는 표시
+    g.fillStyle = 'rgba(255,240,200,.55)';
+    const ay = Math.round(H * 0.45);
+    if (this.camX > 2) for (let k = 0; k < 4; k++) g.fillRect(3 + k, ay - k, 1, k * 2 + 1);
+    if (this.camX < this.WW - W - 2) for (let k = 0; k < 4; k++) g.fillRect(W - 4 - k, ay - k, 1, k * 2 + 1);
   }
 
+  /** 화면 좌표(ax, ay) → 그 자리의 풍등 */
   hit(ax, ay) {
     const K = this.hi ? 2 : 1;
+    const wx = ax + this.camX;
     let best = null;
     for (const it of this.items) {
       if (!it.spr || it.sx === undefined) continue;
-      if (Math.abs(ax - it.sx) < (it.spr.width / K) * 0.42 && Math.abs(ay - it.sy) < (it.spr.height / K) * 0.42) best = it;
+      if (Math.abs(wx - it.sx) < (it.spr.width / K) * 0.42 && Math.abs(ay - it.sy) < (it.spr.height / K) * 0.42) best = it;
     }
     return best;
   }

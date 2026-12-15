@@ -13,7 +13,6 @@ import { sfx, wind, setSound, startMusic, soundOn } from './audio.js';
 import { askMusic, exitToVillage, playerAnimal, playerNick } from './village.js';
 import { textBox } from './skin.js';
 import { fetchSky, shareLantern } from './remote.js';
-import { NPC_LANTERNS } from './npc.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
@@ -1286,19 +1285,17 @@ function startSky() {
   );
   ui.id = 'skyui';
   app.append(status, ui);
-  // 내 풍등 → 마을 사람들(NPC) → 다른 사람들 (모두 한 화면에)
+  // 내 풍등(가운데) → 다른 사람들 (넓은 하늘에 양옆으로 퍼진다)
   const nick = playerNick() || '나';
   const mineItems = flown.slice(0, 20).map((r) => ({ key: r.id, design: r.design, mine: r.id === S.justFlown, local: { ...r, nick, me: true } }));
-  const npcItems = NPC_LANTERNS.map((r) => ({ key: r.key, design: r.design, local: r }));
   const show = (others) => {
-    const items = [...mineItems, ...npcItems, ...others.map((r) => ({ key: r.key, design: r.design, local: r }))];
-    // 섞어서 놓되 내 풍등은 앞쪽(아래)에서 잘 보이게
+    const items = [...mineItems, ...others.map((r) => ({ key: r.key, design: r.design, local: r }))];
     sk.setItems(items);
-    status.textContent = `${items.length}개의 소원이 떠 있어요`;
+    status.textContent = items.length ? `${items.length}개의 소원이 떠 있어요 · 옆으로 밀어 둘러보기` : '아직 떠 있는 풍등이 없어요 · 옆으로 밀어 둘러보기';
   };
   show([]);
   const me = deviceId();
-  fetchSky(60).then((rows) => {
+  fetchSky(120).then((rows) => {
     if (scene !== sk) return;
     const others = rows.filter((r) => r.uid !== me);
     if (others.length) show(others);
@@ -1306,16 +1303,46 @@ function startSky() {
   S.justFlown = null;
 }
 
-// 밤하늘의 풍등 누르기
-bgC.addEventListener('pointerup', (e) => {
+// 밤하늘: 양옆으로 끌어서 둘러보고, 풍등을 누르면 소원을 본다
+let skyDrag = null;
+bgC.addEventListener('pointerdown', (e) => {
   if (!(scene instanceof SkyScene)) return;
+  try {
+    bgC.setPointerCapture(e.pointerId);
+  } catch {}
+  scene.fling(0);
+  skyDrag = { id: e.pointerId, x0: e.clientX, x: e.clientX, t: performance.now(), v: 0, moved: false };
+});
+bgC.addEventListener('pointermove', (e) => {
+  if (!skyDrag || e.pointerId !== skyDrag.id || !(scene instanceof SkyScene)) return;
+  const k = bgC.width / bgC.getBoundingClientRect().width;
+  const dx = (e.clientX - skyDrag.x) * k;
+  const now = performance.now();
+  if (Math.abs(e.clientX - skyDrag.x0) > 6) skyDrag.moved = true;
+  scene.pan(dx);
+  skyDrag.v = (dx / Math.max(1, now - skyDrag.t)) * 1000;
+  skyDrag.x = e.clientX;
+  skyDrag.t = now;
+});
+const endSky = (e) => {
+  if (!skyDrag || e.pointerId !== skyDrag.id) return;
+  const d = skyDrag;
+  skyDrag = null;
+  if (!(scene instanceof SkyScene)) return;
+  if (d.moved) {
+    if (performance.now() - d.t < 80) scene.fling(d.v);
+    return;
+  }
+  if (e.type !== 'pointerup') return;
   const r = bgC.getBoundingClientRect();
   const it = scene.hit(((e.clientX - r.left) / r.width) * bgC.width, ((e.clientY - r.top) / r.height) * bgC.height);
   if (it) {
     sfx.tap();
     openSheet(it.rec.local);
   }
-});
+};
+bgC.addEventListener('pointerup', endSky);
+bgC.addEventListener('pointercancel', endSky);
 
 // ───────────────────────── 풍등 보기 창 ─────────────────────────
 

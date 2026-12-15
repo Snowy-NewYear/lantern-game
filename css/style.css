@@ -1382,3 +1382,6 @@ body {
 .panel-foot {
   padding-bottom: calc(12px + var(--safe-b));
 }
+#bg {
+  touch-action: none;
+}
