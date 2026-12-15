@@ -3,7 +3,7 @@
 
 import { geometry } from './shapes.js';
 import { HANJI, HANJI_RGB, INK_RGB, patternAt, rng } from './palette.js';
-import { bandRaster, isBand, isSprite, rasterize, rasterizeColor } from './motifs.js';
+import { bandSprite, isBand, motifSprite } from './motifs.js';
 
 const fiberCache = new Map();
 
@@ -47,23 +47,10 @@ const hash = (x, y, s) => {
 
 export const TEXT_PX = [20, 25, 31];
 
-/** 한 면의 텍스처 영역 계산용 */
-function faceOfTexel(g, tx, ty, W, H) {
-  const u = (tx + 0.5) / W;
-  const v = 1 - (ty + 0.5) / H;
-  return g.bandOf(v) * g.n + Math.min(g.n - 1, Math.floor(u * g.n));
-}
-
-/** 앞면에 글자를 쓸 수 있는 폭 (텍스처 px) */
+/** 앞면에 글자를 쓸 수 있는 상자 (텍스처 px) */
 export function textBox(g) {
-  const W = g.texW;
-  const H = g.texH;
-  const wFrac = { square: 0.2, round: 0.22, wish: 0.24, roof: 0.2, diamond: 0.17, flower: 0.19 }[g.id] ?? 0.2;
-  // 뼈대로 나뉜 구역 중 가장 넓은 구역에 쓴다
-  const big = g.bands.reduce((a, b) => (b.tvBot - b.tvTop > a.tvBot - a.tvTop ? b : a));
-  const top = Math.max(0.04, big.tvTop);
-  const bot = big.tvBot;
-  return { w: Math.floor(W * wFrac), h: Math.floor(H * (bot - top) * 0.92), tvTop: top, tvBot: bot };
+  const t = g.text;
+  return { x0: t.x0, x1: t.x1, y0: t.ty0, y1: t.ty1, w: t.x1 - t.x0, h: t.ty1 - t.ty0, cx: (t.x0 + t.x1) / 2 / g.W, cy: (t.ty0 + t.ty1) / 2 / g.H };
 }
 
 /**
@@ -172,24 +159,23 @@ function rasterText(lines, px, lh, dir) {
 }
 
 /**
- * 텍스처 만들기.
- * 반환 { W, H, rgba, ink, face, motifHit } — motifHit: 텍스처 픽셀마다 맨 위 문양 번호+1 (선택용)
+ * 텍스처 만들기 (앞면 하나).
+ * 반환 { W, H, rgba, ink, motifHit } — motifHit: 텍스처 픽셀마다 맨 위 문양 번호+1 (선택용)
  */
 export class Skin {
   constructor() {
     this.key = '';
   }
 
-  build(design, layers = { paper: true, motifs: true, text: true }) {
+  build(design) {
     const g = geometry(design.shape);
-    const W = g.texW;
-    const H = g.texH;
+    const W = g.W;
+    const H = g.H;
     if (!this.rgba || this.W !== W || this.H !== H) {
       this.W = W;
       this.H = H;
       this.rgba = new Uint8ClampedArray(W * H * 4);
       this.ink = new Uint8Array(W * H);
-      this.face = new Int16Array(W * H);
       this.motifHit = new Int16Array(W * H);
       this.paperL = new Uint8ClampedArray(W * H * 4);
       this.motifL = new Uint8ClampedArray(W * H * 4);
@@ -200,57 +186,50 @@ export class Skin {
 
     // ── 한지 레이어
     const pk = design.shape + design.papers.join(',');
-    if (layers.paper && pk !== this.paperKey) {
+    if (pk !== this.paperKey) {
       this.paperKey = pk;
       const P = this.paperL;
-      for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
-          const i = y * W + x;
-          const f = faceOfTexel(g, x, y, W, H);
-          this.face[i] = f;
-          const p = design.papers[f];
-          if (p < 0 || p === undefined) {
-            P[i * 4 + 3] = 0;
-            continue;
-          }
-          const pat = HANJI[p].pattern;
-          const [r, gg, b] = (pat && patternAt(pat, x, y, 2)) || HANJI_RGB[p];
-          const fv = fib[i];
-          const dark = (r + gg + b) / 3 < 110;
-          const k = fv === 1 ? (dark ? 1.18 : 1.05) : fv === 2 ? (dark ? 1.28 : 1.09) : fv === -1 ? 0.93 : 1;
-          P[i * 4] = r * k;
-          P[i * 4 + 1] = gg * k;
-          P[i * 4 + 2] = b * k;
-          P[i * 4 + 3] = 255;
+      for (let i = 0; i < W * H; i++) {
+        const f = g.face[i];
+        const p = f >= 0 ? design.papers[f] : -1;
+        if (p < 0 || p === undefined) {
+          P[i * 4 + 3] = 0;
+          continue;
         }
+        const x = i % W;
+        const y = (i / W) | 0;
+        const pat = HANJI[p].pattern;
+        const [r, gg, b] = (pat && patternAt(pat, x, y, 2)) || HANJI_RGB[p];
+        const fv = fib[i];
+        const dark = (r + gg + b) / 3 < 110;
+        const k = fv === 1 ? (dark ? 1.18 : 1.05) : fv === 2 ? (dark ? 1.28 : 1.09) : fv === -1 ? 0.93 : 1;
+        P[i * 4] = r * k;
+        P[i * 4 + 1] = gg * k;
+        P[i * 4 + 2] = b * k;
+        P[i * 4 + 3] = 255;
       }
-      this.motifKey = '';
-      this.textKey = '';
     }
 
     // ── 문양 레이어
-    const mk = JSON.stringify(design.motifs) + pk;
-    if (layers.motifs && mk !== this.motifKey) {
+    const mk = JSON.stringify(design.motifs) + design.shape;
+    if (mk !== this.motifKey) {
       this.motifKey = mk;
-      const M = this.motifL;
-      M.fill(0);
+      this.motifL.fill(0);
       this.motifHit.fill(0);
-      design.motifs.forEach((m, idx) => this.drawMotif(m, idx, g, W, H, M, fib));
+      design.motifs.forEach((m, idx) => this.drawMotif(m, idx, g));
     }
 
     // ── 글자 레이어
     const t = design.text;
-    const tk = `${t.on ? t.t : ''}|${t.c}|${t.size}|${t.x.toFixed(4)}|${t.y.toFixed(4)}|${t.dir}|${pk}`;
-    if (layers.text && tk !== this.textKey) {
+    const tk = `${t.on ? t.t : ''}|${t.c}|${t.size}|${t.x.toFixed(4)}|${t.y.toFixed(4)}|${t.dir}|${design.shape}`;
+    if (tk !== this.textKey) {
       this.textKey = tk;
-      const T = this.textL;
-      T.fill(0);
+      this.textL.fill(0);
       this.textBounds = null;
-      if (t.on && t.t.trim()) this.drawText(t, g, W, H, T);
+      if (t.on && t.t.trim()) this.drawText(t, g, W, H, this.textL);
     }
 
-    // ── 합치기 (문양·글자는 한지가 있는 곳에만) — 바뀐 게 없으면 건너뛴다
-    const ck = `${this.paperKey}|${this.motifKey.length}|${this.motifKey}|${this.textKey}`;
+    const ck = `${this.paperKey}|${this.motifKey}|${this.textKey}`;
     if (ck === this.composeKey) return this;
     this.composeKey = ck;
     const out = this.rgba;
@@ -269,17 +248,16 @@ export class Skin {
       let b = P[o + 2];
       let ink = 0;
       if (M[o + 3]) {
-        const a = M[o + 3] / 255;
+        const a = M[o + 3] === 254 ? 1 : M[o + 3] / 255;
         r += (M[o] - r) * a;
         gg += (M[o + 1] - gg) * a;
         b += (M[o + 2] - b) * a;
         ink = a > 0.5 ? (M[o + 3] === 254 ? 2 : 1) : 0;
       }
       if (T[o + 3]) {
-        const a = T[o + 3] / 255;
-        r += (T[o] - r) * a;
-        gg += (T[o + 1] - gg) * a;
-        b += (T[o + 2] - b) * a;
+        r = T[o];
+        gg = T[o + 1];
+        b = T[o + 2];
         ink = 1;
       }
       out[o] = r;
@@ -291,99 +269,33 @@ export class Skin {
     return this;
   }
 
-  drawMotif(m, idx, g, W, H, M, fib) {
-    const [cr, cg, cb] = [...(INK_RGB[m.c] ?? INK_RGB[0])];
-    const seed = idx * 977 + m.k.length * 131 + Math.round(m.x * 1000);
-    const put = (x, y, r, gg, b, a, hit = true) => {
-      if (y < 0 || y >= H) return;
-      const xx = ((x % W) + W) % W;
-      const i = yIdx(xx, y);
-      const o = i * 4;
-      M[o] = r;
-      M[o + 1] = gg;
-      M[o + 2] = b;
-      M[o + 3] = a;
-      if (hit) this.motifHit[i] = idx + 1;
-    };
-    const yIdx = (x, y) => y * W + x;
-
-    if (isBand(m.k)) {
-      const br = bandRaster(m.k, m.s * H, W);
-      const bh = br.h;
-      const y0 = Math.round(m.y * H - bh / 2);
-      for (let y = 0; y < bh; y++) {
-        for (let x = 0; x < W; x++) {
-          if (!br.a[y * W + x]) continue;
-          if (m.st === 'stamp' && hash(x, y, seed) < 0.07) continue;
-          put(x, y0 + y, cr, cg, cb, 255);
+  drawMotif(m, idx, g) {
+    const W = g.W;
+    const H = g.H;
+    const M = this.motifL;
+    const rect = motifRect(m, g);
+    const sp = rect.sp;
+    const z = rect.z;
+    for (let y = 0; y < sp.h; y++)
+      for (let x = 0; x < sp.w; x++) {
+        const so = (y * sp.w + x) * 4;
+        const a = sp.rgba[so + 3];
+        if (!a) continue;
+        for (let dy = 0; dy < z; dy++) {
+          const ty = rect.y0 + y * z + dy;
+          if (ty < 0 || ty >= H) continue;
+          for (let dx = 0; dx < z; dx++) {
+            const tx = rect.x0 + x * z + dx;
+            if (tx < 0 || tx >= W) continue;
+            const i = ty * W + tx;
+            const o = i * 4;
+            M[o] = sp.rgba[so];
+            M[o + 1] = sp.rgba[so + 1];
+            M[o + 2] = sp.rgba[so + 2];
+            M[o + 3] = a < 255 ? a : sp.sticker ? 254 : 255;
+            if (a === 255) this.motifHit[i] = idx + 1;
+          }
         }
-      }
-      // 선택용: 띠 전체를 맞힐 수 있게
-      for (let y = 0; y < bh; y++) for (let x = 0; x < W; x++) if (y0 + y >= 0 && y0 + y < H) this.motifHit[(y0 + y) * W + x] = idx + 1;
-      return;
-    }
-
-    const sizePx = m.s * H;
-    if (isSprite(m.k) && m.st === 'paper') {
-      // 마을 동물 스티커: 원래 색 + 아래 그림자 + 테두리 흰 여백(오려 붙인 느낌)
-      const c = rasterizeColor(m.k, sizePx, m.r);
-      const ox = Math.round(m.x * W) - c.cx;
-      const oy = Math.round(m.y * H) - c.cy;
-      const on = (x, y) => x >= 0 && y >= 0 && x < c.w && y < c.h && c.rgba[(y * c.w + x) * 4 + 3];
-      for (let y = -2; y < c.h + 2; y++)
-        for (let x = -2; x < c.w + 2; x++) {
-          if (on(x, y)) continue;
-          let near = false;
-          for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) <= 2 && on(x + dx, y + dy)) near = true;
-          if (near) put(ox + x + 1, oy + y + 1, 60, 40, 30, 60, false);
-        }
-      for (let y = -2; y < c.h + 2; y++)
-        for (let x = -2; x < c.w + 2; x++) {
-          if (on(x, y)) continue;
-          let near = false;
-          for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) <= 2 && on(x + dx, y + dy)) near = true;
-          if (near) put(ox + x, oy + y, 252, 248, 236, 254);
-        }
-      for (let y = 0; y < c.h; y++)
-        for (let x = 0; x < c.w; x++) {
-          const o = (y * c.w + x) * 4;
-          if (c.rgba[o + 3]) put(ox + x, oy + y, c.rgba[o], c.rgba[o + 1], c.rgba[o + 2], 254);
-        }
-      return;
-    }
-    const r = rasterize(m.k, sizePx, m.r);
-    const ox = Math.round(m.x * W) - r.cx;
-    const oy = Math.round(m.y * H) - r.cy;
-    if (m.st === 'paper') {
-      // 오린 한지: 살짝 그림자 + 섬유 결 + 밝은 테두리
-      for (let y = 0; y < r.h; y++)
-        for (let x = 0; x < r.w; x++) {
-          if (!r.a[y * r.w + x]) continue;
-          const below = y + 1 < r.h && r.a[(y + 1) * r.w + x];
-          const right = x + 1 < r.w && r.a[y * r.w + x + 1];
-          if (!below || !right) put(ox + x + 1, oy + y + 1, 40, 25, 20, 70, false);
-        }
-      for (let y = 0; y < r.h; y++)
-        for (let x = 0; x < r.w; x++) {
-          if (!r.a[y * r.w + x]) continue;
-          const edge =
-            !(y > 0 && r.a[(y - 1) * r.w + x]) || !(x > 0 && r.a[y * r.w + x - 1]);
-          const fi = fib[((((oy + y) % H) + H) % H) * W + ((((ox + x) % W) + W) % W)];
-          const k = edge ? 1.18 : fi === 1 ? 1.07 : fi === -1 ? 0.94 : 1;
-          put(ox + x, oy + y, Math.min(255, cr * k + (edge ? 14 : 0)), Math.min(255, cg * k + (edge ? 14 : 0)), Math.min(255, cb * k + (edge ? 14 : 0)), 254);
-        }
-      return;
-    }
-    // 도장: 인주 결 (군데군데 비고, 가장자리가 옅다)
-    for (let y = 0; y < r.h; y++)
-      for (let x = 0; x < r.w; x++) {
-        if (!r.a[y * r.w + x]) continue;
-        const hv = hash(ox + x, oy + y, seed);
-        const edge =
-          !(y > 0 && r.a[(y - 1) * r.w + x]) || !(y + 1 < r.h && r.a[(y + 1) * r.w + x]) || !(x > 0 && r.a[y * r.w + x - 1]) || !(x + 1 < r.w && r.a[y * r.w + x + 1]);
-        if (hv < (edge ? 0.14 : 0.06)) continue;
-        const k = hv > 0.93 ? 1.14 : hv < 0.2 ? 0.9 : 1;
-        put(ox + x, oy + y, cr * k, cg * k, cb * k, edge ? 225 : 248);
       }
   }
 
@@ -393,16 +305,17 @@ export class Skin {
     if (!lay.lines.length) return;
     const r = rasterText(lay.lines, lay.px, lay.lh, t.dir);
     const [cr, cg, cb] = INK_RGB[t.c] ?? INK_RGB[4];
-    const ox = Math.round(t.x * W - r.w / 2);
+    let ox = Math.round(t.x * W - r.w / 2);
     let oy = Math.round(t.y * H - r.h / 2);
-    // 위아래로 풍등 밖에 나가지 않게
-    oy = Math.max(Math.round(box.tvTop * H), Math.min(Math.round(box.tvBot * H) - r.h, oy));
+    // 풍등 밖으로 나가지 않게
+    ox = Math.max(box.x0 - 10, Math.min(box.x1 + 10 - r.w, ox));
+    oy = Math.max(box.y0 - 30, Math.min(box.y1 + 30 - r.h, oy));
     for (let y = 0; y < r.h; y++)
       for (let x = 0; x < r.w; x++) {
         if (!r.a[y * r.w + x]) continue;
         const yy = oy + y;
-        if (yy < 0 || yy >= H) continue;
-        const xx = (((ox + x) % W) + W) % W;
+        const xx = ox + x;
+        if (yy < 0 || yy >= H || xx < 0 || xx >= W) continue;
         const o = (yy * W + xx) * 4;
         T[o] = cr;
         T[o + 1] = cg;
@@ -413,16 +326,36 @@ export class Skin {
   }
 }
 
-/** 문양이 텍스처에서 차지하는 네모 (px). 띠 문양은 한 바퀴 전체 */
-export function motifRect(m, W, H) {
+/** 문양 크기 단계 (32칸 그림을 몇 배로) */
+export const ZOOMS = [1, 2, 3, 4];
+export const BAND_ZOOMS = [1, 2, 3];
+
+/**
+ * 문양이 텍스처에서 차지하는 네모 (텍셀). 띠 문양은 풍등 폭 전체.
+ * 반환 { x0, y0, x1, y1, z, sp }
+ */
+export function motifRect(m, g) {
+  const rgb = [...(INK_RGB[m.c] ?? INK_RGB[0])];
+  const z = Math.max(1, m.z | 0);
   if (isBand(m.k)) {
-    const bh = bandRaster(m.k, m.s * H, W).h;
-    const y0 = Math.round(m.y * H - bh / 2);
-    return { x0: 0, x1: W, y0, y1: y0 + bh };
+    const sp = bandSprite(m.k, rgb, Math.ceil(g.W / z));
+    const y0 = Math.round(m.y * g.H - (sp.h * z) / 2);
+    // 그 줄에서 풍등이 차지하는 폭
+    let x0 = g.W;
+    let x1 = 0;
+    for (const ty of [y0, y0 + Math.floor((sp.h * z) / 2), y0 + sp.h * z - 1]) {
+      if (ty < 0 || ty >= g.H) continue;
+      for (let tx = 0; tx < g.W; tx++)
+        if (g.face[ty * g.W + tx] >= 0) {
+          x0 = Math.min(x0, tx);
+          x1 = Math.max(x1, tx + 1);
+        }
+    }
+    if (x1 <= x0) (x0 = 0), (x1 = g.W);
+    return { x0: 0, y0, x1: g.W, y1: y0 + sp.h * z, z, sp, vis: { x0, x1 } };
   }
-  const sizePx = m.s * H;
-  const r = isSprite(m.k) && m.st === 'paper' ? rasterizeColor(m.k, sizePx, m.r) : rasterize(m.k, sizePx, m.r);
-  const cx = Math.round(m.x * W);
-  const cy = Math.round(m.y * H);
-  return { x0: cx - r.cx, x1: cx - r.cx + r.w, y0: cy - r.cy, y1: cy - r.cy + r.h };
+  const sp = motifSprite(m.k, rgb, m.r);
+  const x0 = Math.round(m.x * g.W - sp.cx * z);
+  const y0 = Math.round(m.y * g.H - sp.cy * z);
+  return { x0, y0, x1: x0 + sp.w * z, y1: y0 + sp.h * z, z, sp };
 }

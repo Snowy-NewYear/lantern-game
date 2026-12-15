@@ -183,10 +183,10 @@ const rasterCache = new Map();
  * 문양을 size(px, 긴 변)·rot(도) 로 다시 픽셀화한 마스크.
  * 반환: { w, h, a: Uint8Array(0/1), cx, cy }  (cx,cy = 중심)
  */
-export function rasterize(k, size, rot = 0) {
+export function rasterize(k, size, rot = 0, th = 0.45) {
   const sz = Math.max(4, Math.round(size));
   const r = ((Math.round(rot) % 360) + 360) % 360;
-  const key = `${k}|${sz}|${r}`;
+  const key = `${k}|${sz}|${r}|${th}`;
   const hit = rasterCache.get(key);
   if (hit) return hit;
   const m = mask(k);
@@ -217,7 +217,7 @@ export function rasterize(k, size, rot = 0) {
           if (ix >= 0 && iy >= 0 && ix < m.w && iy < m.h) c += m.bits[iy * m.w + ix];
         }
       }
-      a[y * w + x] = c / (SS * SS) >= 0.45 ? 1 : 0;
+      a[y * w + x] = c / (SS * SS) >= th ? 1 : 0;
     }
   }
   const out = { w, h, a, cx: ext, cy: eyt };
@@ -271,31 +271,96 @@ export function rasterizeColor(k, size, rot = 0) {
   return out;
 }
 
-/** 버튼용 작은 그림 (캔버스) */
-export function thumb(k, color, px = 22, style = 'stamp') {
+// ── 16비트 픽셀아트 도장 (32×32 칸을 정수배로 키운다)
+export const GRID = 32;
+const BAND_H = 10;
+const spriteCache = new Map();
+const hashP = (x, y, s) => {
+  let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+};
+
+/** 1비트 마스크에 16비트 게임 그림처럼 음영(위·왼쪽 밝게, 아래·오른쪽 어둡게, 안쪽 인주 결)을 입힌다 */
+function shadeMask(w, h, a, [cr, cg, cb], seed) {
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && a[y * w + x];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (!a[y * w + x]) continue;
+      let k = 1;
+      let add = 0;
+      const dark = !on(x, y + 1) || !on(x + 1, y);
+      const lightE = !on(x, y - 1) || !on(x - 1, y);
+      if (dark && !lightE) k = 0.72;
+      else if (lightE && !dark) (k = 1.08), (add = 26);
+      else if (hashP(x, y, seed) < 0.12) k = 0.88;
+      const o = (y * w + x) * 4;
+      rgba[o] = cr * k + add;
+      rgba[o + 1] = cg * k + add;
+      rgba[o + 2] = cb * k + add;
+      rgba[o + 3] = 255;
+    }
+  return rgba;
+}
+
+/**
+ * 도장 그림 한 장 (32칸 기준, 키우기 전).
+ * 반환 { w, h, rgba, cx, cy, sticker } — sticker: 마을 동물처럼 원래 색 그림 (흰 테두리 스티커)
+ */
+export function motifSprite(k, rgb, rot = 0) {
+  const key = `${k}|${rgb.join(',')}|${rot}`;
+  if (spriteCache.has(key)) return spriteCache.get(key);
+  let out;
+  if (isSprite(k)) {
+    const c = rasterizeColor(k, GRID - 4, rot);
+    const w = c.w + 4;
+    const h = c.h + 4;
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    const on = (x, y) => x >= 0 && y >= 0 && x < c.w && y < c.h && c.rgba[(y * c.w + x) * 4 + 3];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const sx = x - 2;
+        const sy = y - 2;
+        const o = (y * w + x) * 4;
+        if (on(sx, sy)) {
+          const so = (sy * c.w + sx) * 4;
+          rgba.set([c.rgba[so], c.rgba[so + 1], c.rgba[so + 2], 255], o);
+          continue;
+        }
+        let near = false;
+        for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) if (on(sx + dx, sy + dy)) near = true;
+        if (near) rgba.set([252, 248, 236, 255], o);
+        else if (on(sx - 1, sy - 2) || on(sx - 2, sy - 1)) rgba.set([60, 40, 30, 70], o);
+      }
+    out = { w, h, rgba, cx: c.cx + 2, cy: c.cy + 2, sticker: true };
+  } else {
+    const r = rasterize(k, GRID, rot, 0.3);
+    out = { w: r.w, h: r.h, rgba: shadeMask(r.w, r.h, r.a, rgb, k.length * 31 + rot), cx: r.cx, cy: r.cy, sticker: false };
+  }
+  if (spriteCache.size > 300) spriteCache.clear();
+  spriteCache.set(key, out);
+  return out;
+}
+
+/** 테두리 띠 (32칸 기준 높이 약 10칸, 폭 Wb 칸) */
+export function bandSprite(k, rgb, Wb) {
+  const key = `band|${k}|${rgb.join(',')}|${Wb}`;
+  if (spriteCache.has(key)) return spriteCache.get(key);
+  const br = bandRaster(k, MOTIFS[k].line ? BAND_H : bandTile(k).h, Wb);
+  const out = { w: Wb, h: br.h, rgba: shadeMask(Wb, br.h, br.a, rgb, k.length * 17), cx: Wb / 2, cy: br.h / 2, sticker: false };
+  spriteCache.set(key, out);
+  return out;
+}
+
+/** 버튼용 작은 그림 (캔버스) — 실제로 찍히는 32칸 그림 그대로 */
+export function thumb(k, color, px = 22) {
   const c = document.createElement('canvas');
-  if (isSprite(k) && style === 'paper') {
-    const r = rasterizeColor(k, px, 0);
-    c.width = r.w;
-    c.height = r.h;
-    c.getContext('2d').putImageData(new ImageData(r.rgba, r.w, r.h), 0, 0);
-    return c;
-  }
-  if (isBand(k)) {
-    const W = px * 2;
-    const r = bandRaster(k, MOTIFS[k].line ? Math.round(px * 0.6) : 10, W);
-    c.width = W;
-    c.height = r.h + 2;
-    const g = c.getContext('2d');
-    g.fillStyle = color;
-    for (let y = 0; y < r.h; y++) for (let x = 0; x < W; x++) if (r.a[y * W + x]) g.fillRect(x, y + 1, 1, 1);
-    return c;
-  }
-  const r = rasterize(k, px, 0);
-  c.width = r.w;
-  c.height = r.h;
-  const g = c.getContext('2d');
-  g.fillStyle = color;
-  for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) if (r.a[y * r.w + x]) g.fillRect(x, y, 1, 1);
+  const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  const sp = isBand(k) ? bandSprite(k, rgb, 40) : motifSprite(k, rgb, 0);
+  c.width = sp.w;
+  c.height = sp.h;
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(sp.rgba), sp.w, sp.h), 0, 0);
+  void px;
   return c;
 }

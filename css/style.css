@@ -1,3 +1,7 @@
+/* 글씨체: 마을 게임들과 같게 — Title 배민 을지로체(제목·간판·큰 버튼) / Body 프리텐다드(본문) */
+@font-face { font-family: 'Title'; font-weight: 100 900; font-display: swap; src: url('../assets/fonts/BMEuljiro.woff2') format('woff2'); }
+@font-face { font-family: 'Body'; font-weight: 100 500; font-display: swap; src: url('../assets/fonts/Pretendard-Medium.subset.woff2') format('woff2'); }
+@font-face { font-family: 'Body'; font-weight: 600 900; font-display: swap; src: url('../assets/fonts/Pretendard-Bold.subset.woff2') format('woff2'); }
 @font-face {
   font-family: 'SnowText';
   font-weight: 500;
@@ -12,6 +16,19 @@
 }
 
 :root {
+  --font-title: 'Title', 'Body', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  --font-body: 'Body', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  /* 연날리기와 같은 마을 팔레트 */
+  --indigo: #3b2d6b;
+  --indigo-soft: #5a4c8c;
+  --brown: #4a2f20;
+  --brown-soft: #8a6a52;
+  --cream: #fff8ec;
+  --cream-deep: #f0d9bd;
+  --tan-deep: #e2c08c;
+  --gold-k: #ffe8a8;
+  --gold-edge: #e0a83c;
+  --gold-shadow: #c98a24;
   --wood-d: #3b2618;
   --wood: #6b4128;
   --wood-l: #8a5a37;
@@ -41,7 +58,7 @@ body {
   overscroll-behavior: none;
   background: #1a1420;
   color: var(--ink);
-  font-family: 'SnowText', 'Noto Sans KR', 'Apple SD Gothic Neo', system-ui, sans-serif;
+  font-family: var(--font-body);
   -webkit-user-select: none;
   user-select: none;
   touch-action: manipulation;
@@ -59,9 +76,9 @@ button:disabled {
 
 #app {
   position: fixed;
-  left: 0;
+  left: calc(50% - var(--appw, 100%) / 2);
   top: 0;
-  width: 100%;
+  width: var(--appw, 100%);
   height: var(--vvh);
   overflow: hidden;
 }
@@ -199,21 +216,6 @@ button:disabled {
   color: #fff6e4;
   background: var(--red);
   box-shadow: inset 0 -2px 0 var(--red-d), inset 2px 2px 0 #e0584b;
-}
-
-.rot-btn {
-  position: absolute;
-  z-index: 5;
-  width: 34px;
-  height: 52px;
-  font-size: 14px;
-  color: var(--hanji);
-  background: rgba(59, 38, 24, 0.55);
-  border: 2px solid rgba(40, 24, 16, 0.6);
-  display: none;
-}
-.rot-btn:active {
-  background: rgba(107, 65, 40, 0.8);
 }
 
 /* ───────── 아래: 재료 쟁반 ───────── */
@@ -1063,4 +1065,256 @@ textarea.write {
     transform: scale(1.07);
     box-shadow: 0 0 0 3px rgba(40, 24, 16, 0.6), 0 0 28px rgba(255, 190, 80, 0.85);
   }
+}
+
+
+/* ═════════ 연날리기와 같은 UI (마을 게임 공통 톤) ═════════ */
+html,
+body {
+  background: #2e3346 repeating-linear-gradient(45deg, #333950 0 6px, #2e3346 6px 12px);
+}
+#app.boxed {
+  box-shadow: 0 0 0 3px #1f1a28, 0 0 30px rgba(0, 0, 0, 0.5);
+}
+#top {
+  padding: calc(8px + var(--safe-t)) 12px 8px;
+  background: var(--indigo);
+  box-shadow: 0 3px 0 rgba(33, 27, 70, 0.6);
+}
+.ttl {
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(20, 14, 50, 0.6);
+}
+.ttl b {
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+}
+.ttl span {
+  font-size: 12px;
+  color: var(--gold-k);
+}
+.icon-btn {
+  width: 38px;
+  height: 38px;
+  font-size: 15px;
+  color: #fff;
+  border-radius: 12px;
+  border: 2px solid #6d5fa8;
+  background: #554790;
+  box-shadow: 0 3px 0 #221a48;
+}
+.icon-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #221a48;
+}
+#steps {
+  top: calc(62px + var(--safe-t));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(59, 45, 107, 0.82);
+  border: 2px solid #6d5fa8;
+}
+#steps button {
+  height: 26px;
+  padding: 0 10px;
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 13px;
+  border-radius: 999px;
+  color: #c9c0ec;
+  background: transparent;
+  box-shadow: none;
+}
+#steps button.done {
+  color: #fff;
+}
+#steps button.done::after {
+  right: 3px;
+  top: 3px;
+  border-radius: 50%;
+  background: var(--gold-k);
+}
+#steps button.on {
+  color: var(--brown);
+  background: var(--gold-k);
+  box-shadow: 0 2px 0 var(--gold-shadow);
+}
+.tray {
+  padding: 12px 12px calc(12px + var(--safe-b));
+  background: var(--cream);
+  border-top: 3px solid var(--tan-deep);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -4px 0 rgba(59, 45, 107, 0.35);
+}
+.label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brown-soft);
+}
+.btn {
+  height: auto;
+  min-height: 46px;
+  padding: 8px 14px;
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 16px;
+  color: var(--brown);
+  background: #fff;
+  border: 2px solid var(--tan-deep);
+  border-radius: 14px;
+  box-shadow: 0 3px 0 var(--tan-deep);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--tan-deep);
+}
+.btn.go {
+  color: var(--brown);
+  background: var(--gold-k);
+  border-color: var(--gold-edge);
+  box-shadow: 0 3px 0 var(--gold-shadow);
+}
+.btn.go:active:not(:disabled) {
+  box-shadow: 0 1px 0 var(--gold-shadow);
+}
+.btn.navy {
+  color: #fff;
+  background: #554790;
+  border-color: #6d5fa8;
+  box-shadow: 0 3px 0 #221a48;
+}
+.btn.sm {
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 15px;
+}
+.mini {
+  height: 34px;
+  min-width: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brown);
+  background: #fff;
+  border: 2px solid var(--cream-deep);
+  border-radius: 10px;
+  box-shadow: 0 2px 0 var(--cream-deep);
+}
+.mini.on {
+  color: #fff;
+  background: var(--indigo-soft);
+  border-color: var(--indigo);
+  box-shadow: 0 2px 0 var(--indigo);
+}
+.shapes {
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.shape-card {
+  padding: 4px 0 4px;
+  background: #fff;
+  border: 2px solid var(--cream-deep);
+  border-radius: 12px;
+  box-shadow: 0 2px 0 var(--cream-deep);
+}
+.shape-card canvas {
+  max-width: 48px;
+  aspect-ratio: 48 / 50;
+}
+.shape-card span {
+  font-size: 11px;
+  color: var(--brown);
+}
+.shape-card.on {
+  background: var(--gold-k);
+  border-color: var(--gold-edge);
+  box-shadow: 0 2px 0 var(--gold-shadow);
+}
+.hanji-row > i {
+  font-size: 12px;
+  color: var(--brown-soft);
+}
+.piece canvas {
+  filter: drop-shadow(0 2px 0 rgba(74, 47, 32, 0.35));
+}
+.piece.on::after {
+  background: var(--indigo);
+}
+.stamp .face {
+  border-radius: 10px;
+  background: #fff;
+  border: 2px solid var(--cream-deep);
+  box-shadow: 0 2px 0 var(--cream-deep);
+}
+.stamp .face canvas {
+  width: 36px;
+  height: 36px;
+}
+.stamp span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--brown);
+}
+.ink.on {
+  outline-color: var(--indigo);
+}
+.size-range {
+  accent-color: var(--indigo-soft);
+}
+.plaque {
+  padding: 10px 26px 10px;
+  color: #fff;
+  background: var(--indigo);
+  border: 2px solid #6d5fa8;
+  border-radius: 14px;
+  box-shadow: 0 4px 0 #221a48;
+}
+.plaque b {
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 30px;
+  letter-spacing: 0.06em;
+  color: var(--gold-k);
+  text-shadow: 0 2px 0 rgba(20, 14, 50, 0.6);
+}
+.plaque span {
+  font-size: 14px;
+}
+.toast {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f6f1e7;
+  background: #3b3149;
+  border: 2px solid #f6f1e7;
+  border-radius: 10px;
+}
+.ltabs button,
+.sheet-top h3,
+.wish-pop,
+.status {
+  font-family: var(--font-title);
+  font-weight: 400;
+}
+.box-item {
+  border-radius: 12px;
+}
+.sheet-top .who {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--indigo-soft);
+}
+.npc-tag {
+  font-style: normal;
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--indigo-soft);
 }

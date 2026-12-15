@@ -6,13 +6,14 @@ import { HANJI, INK, hexToRgb, patternAt } from './palette.js';
 import { CATEGORIES, MOTIFS, isBand, isSprite, aspect, thumb } from './motifs.js';
 import { LIMITS, changeShape, hasAnyPaper, newDesign, sanitizeDesign, uid } from './design.js';
 import { LanternView, lanternSprite } from './view.js';
-import { angleForU, frontU } from './render.js';
 import { drawDesk, drawWindowSnow, drawWorkshop, makeFlakes, drawSkyBand, makeStars, drawStars, drawSnow } from './scenes.js';
 import { FlyScene, SkyScene } from './night.js';
 import * as store from './store.js';
 import { sfx, wind, setSound, startMusic, soundOn } from './audio.js';
 import { askMusic, exitToVillage, playerAnimal, playerNick } from './village.js';
 import { textBox } from './skin.js';
+import { fetchSky, shareLantern } from './remote.js';
+import { NPC_LANTERNS } from './npc.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
@@ -64,20 +65,22 @@ const FLY_LINES = ['소원이 이루어지기를', '당신의 새해를 응원�
 
 // ───────────────────────── 시작 화면의 견본 풍등 (완성된 모습) ─────────────────────────
 
-const DEMO_ANGLE = 0.5;
 const DEMO = (() => {
   const d = newDesign('square');
   d.papers = d.papers.map(() => 0); // 아이보리 한지
-  const fu = frontU('square', DEMO_ANGLE);
-  const box = textBox(geometry('square'));
+  const g = geometry('square');
+  const H = g.H;
+  const mid = (g.faceBox[2].ty0 + g.faceBox[2].ty1) / 2 / H; // 가운데 단
   d.motifs = [
-    { id: 'd1', k: 'bd_flower', x: 0, y: box.tvTop + 0.05, s: 0.07, r: 0, c: 0, st: 'stamp' },
-    { id: 'd2', k: 'bd_flower', x: 0, y: box.tvBot - 0.05, s: 0.07, r: 0, c: 0, st: 'stamp' },
-    { id: 'd3', k: 'plum', x: (fu + 0.25) % 1, y: (box.tvTop + box.tvBot) / 2, s: 0.22, r: 0, c: 0, st: 'stamp' },
-    { id: 'd4', k: 'plum', x: (fu + 0.75) % 1, y: (box.tvTop + box.tvBot) / 2, s: 0.22, r: 0, c: 0, st: 'stamp' },
+    { id: 'd1', k: 'bd_flower', x: 0.5, y: (g.faceBox[2].ty0 + 12) / H, z: 1, r: 0, c: 0 },
+    { id: 'd2', k: 'bd_flower', x: 0.5, y: (g.faceBox[2].ty1 - 8) / H, z: 1, r: 0, c: 0 },
+    { id: 'd3', k: 'plum', x: 0.3, y: (g.faceBox[0].ty0 + g.faceBox[0].ty1) / 2 / H + 0.02, z: 1, r: 0, c: 0 },
+    { id: 'd4', k: 'plum', x: 0.7, y: (g.faceBox[1].ty0 + g.faceBox[1].ty1) / 2 / H + 0.02, z: 1, r: 0, c: 0 },
+    { id: 'd5', k: 'plum', x: 0.3, y: (g.faceBox[4].ty0 + g.faceBox[4].ty1) / 2 / H - 0.01, z: 1, r: 0, c: 0 },
+    { id: 'd6', k: 'plum', x: 0.7, y: (g.faceBox[5].ty0 + g.faceBox[5].ty1) / 2 / H - 0.01, z: 1, r: 0, c: 0 },
   ];
-  d.text = { t: '우리 가족 모두 행복하게 해주세요', on: true, c: 4, size: 1, x: fu, y: (box.tvTop + box.tvBot) / 2, dir: 'h' };
-  return sanitizeDesign(d);
+  d.text = { t: '우리 가족 모두 행복하게 해주세요', on: true, c: 4, size: 1, x: 0.5, y: mid, dir: 'h' };
+  return sanitizeDesign({ ...d, v: 2 });
 })();
 
 // ───────────────────────── 상태 ─────────────────────────
@@ -91,7 +94,6 @@ const S = {
   paperColor: 0,
   paperTool: 'stick',
   cat: 'nature',
-  style: 'stamp',
   sel: null, // 고른 문양 id
   hist: [],
   draft: null,
@@ -119,7 +121,6 @@ function saveNow() {
   store.saveDraft({
     design: S.design,
     step: STEPS.includes(S.screen) ? S.screen : S.draftStep || 'shape',
-    angle: view.angle,
     visited: [...S.visited],
     editing: S.editing,
     made: S.made,
@@ -160,9 +161,14 @@ function undo() {
 let L = { vw: 390, vh: 800, P: 3 };
 function layout() {
   const vv = window.visualViewport;
-  const vw = Math.round(vv ? vv.width : innerWidth);
+  const sw = Math.round(vv ? vv.width : innerWidth);
   const vh = Math.round(vv ? vv.height : innerHeight);
+  // 언제나 세로 화면: PC 처럼 넓은 화면에서도 가운데 세로 판만 쓴다
+  const vw = Math.min(sw, 480, Math.round(vh * 0.6));
   document.documentElement.style.setProperty('--vvh', `${vh}px`);
+  document.documentElement.style.setProperty('--appw', `${vw}px`);
+  app.style.width = `${vw}px`;
+  app.classList.toggle('boxed', vw < sw);
   const P = Math.max(2, Math.min(4, Math.round(Math.min(vw, vh * 0.6) / 128)));
   L = { vw, vh, P };
   bgC.width = Math.ceil(vw / P);
@@ -190,9 +196,6 @@ function placeStage() {
     const h = Math.max(S.screen === 'wish' ? 90 : 140, bottom - top);
     view.place({ x: 0, y: bottom - h, w: L.vw, h }, L.P);
   }
-  const r = view.css;
-  const rb = r.y + r.h * 0.55;
-  for (const [id, x] of [['#rotL', 6], ['#rotR', L.vw - 40]]) Object.assign($(id).style, { left: `${x}px`, top: `${Math.round(rb - 26)}px` });
   bgStatic = null;
 }
 
@@ -267,20 +270,14 @@ function renderSteps() {
   );
 }
 
-/** 한지를 모든 면에 붙여야 다음 단계로 (빈 면이 정면에 오게 돌려 보여 준다) */
+/** 한지를 모든 면에 붙여야 다음 단계로 (빈 면을 깜빡여 알려 준다) */
 function readyToFinish() {
-  const empty = S.design.papers.findIndex((p) => p < 0);
-  if (empty < 0) return true;
-  const left = S.design.papers.filter((p) => p < 0).length;
-  toast(`아직 한지를 안 붙인 면이 ${left}개 있어요`);
-  const g = geometry(S.design.shape);
-  const u = ((empty % g.n) + 0.5) / g.n;
+  const empty = S.design.papers.map((p, i) => (p < 0 ? i : -1)).filter((i) => i >= 0);
+  if (!empty.length) return true;
+  toast(`아직 한지를 안 붙인 면이 ${empty.length}개 있어요`);
   if (S.screen === 'paper') {
-    let a = angleForU(S.design.shape, u);
-    const cur = view.angle;
-    while (a - cur > Math.PI) a -= Math.PI * 2;
-    while (cur - a > Math.PI) a += Math.PI * 2;
-    view.target = a;
+    view.blink = { faces: new Set(empty), until: clock + 1.6 };
+    view.dirty = true;
   }
   return false;
 }
@@ -302,28 +299,23 @@ function go(screen, opts = {}) {
   const info = INFO[screen];
   setHeader(info.title, info.guide);
   S.sel = null;
-  view.selHit = 0;
   view.selIdx = -1;
   view.mode = screen === 'shape' ? 'frame' : 'paper';
   // 불은 날리기 화면에서 붙인다 (그 전에는 빛나지 않는다). 시작 화면의 견본 풍등만 불이 켜져 있다
   view.lightTarget = screen === 'start' ? 1 : 0;
   view.light = screen === 'start' ? 1 : 0;
-  if (screen === 'start') view.angle = DEMO_ANGLE;
-  view.elevTarget = screen === 'done' ? 0.17 : screen === 'wish' ? -0.08 : -0.2;
-  view.float = screen === 'done' ? 0.1 : 0;
+  view.liftTarget = screen === 'done' ? 1 : 0;
+  if (screen !== 'done') view.lift = 0;
   $('#back').setAttribute('aria-label', screen === 'start' ? '마을로 돌아가기' : '이전');
   $('#back').textContent = screen === 'start' ? '⌂' : '◀';
-  const showRot = ['shape', 'paper', 'decor', 'done'].includes(screen);
-  $('#rotL').style.display = $('#rotR').style.display = showRot ? 'block' : 'none';
   renderSteps();
   renderTray();
   if (screen === 'wish') {
     // 아직 글자를 안 썼으면 지금 정면 가운데에 쓰이게
     if (!S.design.text.t.trim()) {
-      const u = frontU(S.design.shape, view.angle);
       const box = textBox(geometry(S.design.shape));
-      S.design.text.x = u;
-      S.design.text.y = (box.tvTop + box.tvBot) / 2;
+      S.design.text.x = box.cx;
+      S.design.text.y = box.cy;
     }
     renderWish();
   }
@@ -381,18 +373,6 @@ window.addEventListener(
   { once: true },
 );
 
-// 돌리기 버튼: 다음 면이 정면으로
-function rotateBy(dir) {
-  const g = geometry(S.design.shape);
-  const step = (Math.PI * 2) / (g.shape.section.kind === 'round' ? 8 : g.n);
-  const cur = view.target ?? view.angle;
-  view.target = cur + dir * step;
-  view.vel = 0;
-  sfx.wood();
-}
-$('#rotL').onclick = () => rotateBy(-1);
-$('#rotR').onclick = () => rotateBy(1);
-
 // ───────────────────────── 시작 화면 ─────────────────────────
 
 function renderStart() {
@@ -427,7 +407,6 @@ function startMaking(fresh) {
     S.hist = [];
     S.editing = null;
     S.made = Date.now();
-    view.angle = 0.45;
     store.clearDraft();
     S.draft = null;
     go('shape');
@@ -437,7 +416,6 @@ function startMaking(fresh) {
     S.visited = new Set(d.visited.length ? d.visited : ['shape']);
     S.editing = d.editing;
     S.made = d.made;
-    view.angle = d.angle;
     S.hist = [];
     go(d.step === 'done' ? 'done' : d.step);
   }
@@ -468,19 +446,21 @@ const shapeThumbs = {};
 function trayShape() {
   const grid = el('div', { class: 'shapes' });
   for (const sh of SHAPES) {
-    if (!shapeThumbs[sh.id]) shapeThumbs[sh.id] = lanternSprite(newDesign(sh.id), { S: 13, light: 0, mode: 'frame', elev: -0.2, angle: 0.45 });
+    if (!shapeThumbs[sh.id]) {
+      const d = newDesign(sh.id);
+      d.papers = d.papers.map(() => 0);
+      shapeThumbs[sh.id] = lanternSprite(d, { S: 19, light: 0 });
+    }
     const cv = el('canvas');
     const src = shapeThumbs[sh.id];
-    cv.width = 40;
-    cv.height = 46;
-    cv.getContext('2d').drawImage(src, Math.round((40 - src.width) / 2), Math.round(46 - src.height));
+    cv.width = 48;
+    cv.height = 50;
+    cv.getContext('2d').drawImage(src, Math.round((48 - src.width) / 2), Math.round(50 - src.height));
     const b = el('button', { class: `shape-card ${S.design.shape === sh.id ? 'on' : ''}`, 'aria-label': `${sh.name}: ${sh.desc}` }, cv, el('span', {}, sh.name));
     b.onclick = () => {
       if (S.design.shape === sh.id) return;
       sfx.wood();
       commit((d) => Object.assign(d, changeShape(d, sh.id)));
-      view.target = null;
-      view.angle = angleForU(sh.id, 0.5 / geometry(sh.id).n) + 0.42;
       popLantern();
       trayShape();
     };
@@ -560,7 +540,7 @@ function trayPaper() {
     'div',
     { class: 'row' },
     prevBtn('shape'),
-    el('span', { class: 'label grow', style: { textAlign: 'center', fontWeight: 500 } }, left ? `남은 면 ${left}개 · 끌어서 한 번에` : '모든 면을 다 붙였어요!'),
+    el('span', { class: 'label grow', style: { textAlign: 'center', fontWeight: 500 } }, left ? `남은 면 ${left}개 · 끌어서 한 번에` : '다 붙였어요! 뒷면도 똑같이'),
     nextBtn('다음', () => readyToFinish() && go('decor')),
   );
   tray.replaceChildren(el('div', { class: 'tray-inner' }, rows, tools, nav));
@@ -626,19 +606,7 @@ function trayDecor() {
     const tabBox = el('div', { class: 'tabs grow' });
     for (const c of CATEGORIES)
       tabBox.append(el('button', { class: `mini ${S.cat === c.id ? 'on' : ''}`, on: { click: () => ((S.cat = c.id), sfx.tap(), trayDecor()) } }, c.name));
-    inner.append(
-      el(
-        'div',
-        { class: 'row' },
-        tabBox,
-        el(
-          'div',
-          { class: 'row', style: { gap: '2px' } },
-          el('button', { class: `mini ${S.style === 'stamp' ? 'on' : ''}`, on: { click: () => ((S.style = 'stamp'), sfx.tap(), trayDecor()) } }, '도장'),
-          el('button', { class: `mini ${S.style === 'paper' ? 'on' : ''}`, on: { click: () => ((S.style = 'paper'), sfx.tap(), trayDecor()) } }, '종이'),
-        ),
-      ),
-    );
+    inner.append(el('div', { class: 'row' }, tabBox));
   } else {
     const inks = el('div', { class: 'inks', style: { flexWrap: 'nowrap', gap: '4px' } });
     INK.forEach((c, i) =>
@@ -651,7 +619,7 @@ function trayDecor() {
         }),
       ),
     );
-    const own = isSprite(m.k) && m.st === 'paper';
+    const own = isSprite(m.k);
     inner.append(el('div', { class: 'row', style: { height: '32px' } }, el('span', { class: 'label' }, `${MOTIFS[m.k].name}${own ? ' · 마을 그림 그대로' : ''}`), el('span', { class: 'grow' }), own ? null : inks));
   }
   // 2줄: 문양 도장들 (늘 보인다 → 빠르게 여러 개 찍기)
@@ -659,8 +627,8 @@ function trayDecor() {
   const cat = CATEGORIES.find((c) => c.id === S.cat);
   for (const k of cat.items) {
     const info = MOTIFS[k];
-    const cv = thumb(k, INK[info.ink].hex, isBand(k) ? 30 : 24, S.style);
-    const b = el('button', { class: `stamp ${S.style === 'paper' ? 'paper' : ''}`, 'aria-label': `${info.name} ${S.style === 'stamp' ? '도장' : '종이 문양'}` }, el('div', { class: 'face' }, cv), el('span', {}, info.name));
+    const cv = thumb(k, INK[info.ink].hex);
+    const b = el('button', { class: 'stamp', 'aria-label': `${info.name} 도장` }, el('div', { class: 'face' }, cv), el('span', {}, info.name));
     b.onclick = () => placeMotif(k, b);
     list.append(b);
   }
@@ -704,14 +672,14 @@ function trayDecor() {
   view.dirty = true;
 }
 
-/** 크기 조절 막대 (끌면 바로 바뀐다) + 두 손가락으로도 */
+/** 크기 조절 (32칸 픽셀 그림을 1배·2배·3배·4배로) + 두 손가락으로도 */
 function sizeSlider(m, band) {
-  const max = band ? 20 : 80;
-  const r = el('input', { type: 'range', class: 'size-range', min: '5', max: String(max), step: '1', value: String(Math.round(m.s * 100)), 'aria-label': '크기' });
+  const max = band ? 3 : 4;
+  const r = el('input', { type: 'range', class: 'size-range', min: '1', max: String(max), step: '1', value: String(m.z), 'aria-label': '크기' });
   r.addEventListener('pointerdown', snapshot);
   r.addEventListener('keydown', snapshot, { once: true });
-  r.addEventListener('input', () => commit((d) => (d.motifs.find((x) => x.id === m.id).s = Math.max(0.05, Math.min(max / 100, +r.value / 100))), { snap: false }));
-  return el('span', { class: 'row grow', style: { gap: '3px', minWidth: '70px' } }, el('span', { class: 'label' }, '크기'), r);
+  r.addEventListener('input', () => commit((d) => (d.motifs.find((x) => x.id === m.id).z = Math.max(1, Math.min(max, +r.value))), { snap: false }));
+  return el('span', { class: 'row grow', style: { gap: '3px', minWidth: '70px' } }, el('span', { class: 'label' }, `크기 ×${m.z}`), r);
 }
 
 function duplicateMotif(m) {
@@ -720,7 +688,7 @@ function duplicateMotif(m) {
   commit((d) => {
     const src = d.motifs.find((x) => x.id === m.id);
     const band = isBand(src.k);
-    d.motifs.push({ ...src, id, x: (src.x + (band ? 0 : 0.05)) % 1, y: Math.min(0.95, src.y + (band ? 0.08 : 0.06)) });
+    d.motifs.push({ ...src, id, x: band ? src.x : Math.min(0.92, src.x + 0.08), y: Math.min(0.95, src.y + (band ? 0.08 : 0.06)) });
   });
   S.sel = id;
   sfx.stamp();
@@ -733,22 +701,24 @@ function placeMotif(k, btn) {
   if (S.design.motifs.length >= LIMITS.MOTIFS) return toast(`문양은 ${LIMITS.MOTIFS}개까지 붙일 수 있어요`);
   const g = geometry(S.design.shape);
   const band = isBand(k);
-  let u = frontU(S.design.shape, view.angle);
-  // 정면에 한지가 없으면 한지가 있는 면 쪽으로
-  const box = textBox(g);
-  // 띠는 아래부터 차례로 위로 쌓이게 (같은 자리에 겹치지 않게)
+  // 풍등 앞면 전체에 고루: 위·가운데·아래 단을 돌아가며 (띠는 위아래로 쌓인다)
+  const tops = g.faceBox.map((b) => b.ty0);
+  const top = Math.min(...tops);
+  const span = g.baseTy - top;
   const bands = S.design.motifs.filter((x) => isBand(x.k)).length;
-  const slots = [box.tvBot - 0.08, box.tvTop + 0.06, box.tvBot - 0.2, box.tvTop + 0.18];
-  let tv = band ? slots[bands % slots.length] : box.tvTop + (box.tvBot - box.tvTop) * 0.4;
   const idxCount = S.design.motifs.filter((x) => !isBand(x.k)).length;
-  if (!band) {
-    const spots = [[0, 0], [-0.05, -0.2], [0.05, 0.18], [0.05, -0.2], [-0.05, 0.18], [0, 0.32], [0, -0.3]];
-    const [du, dv] = spots[idxCount % spots.length];
-    u = (u + du + 1) % 1;
-    tv += dv * (box.tvBot - box.tvTop);
+  let u = 0.5;
+  let v;
+  if (band) v = (top + span * [0.2, 0.8, 0.5, 0.35, 0.65][bands % 5]) / g.H;
+  else {
+    const spots = [[0.5, 0.5], [0.32, 0.3], [0.68, 0.3], [0.32, 0.72], [0.68, 0.72], [0.5, 0.2], [0.5, 0.84]];
+    const [su, sv] = spots[idxCount % spots.length];
+    u = su;
+    v = (top + span * sv) / g.H;
+    // 풍등 밖이면 가운데 쪽으로 당긴다
+    for (let k2 = 0; k2 < 8 && g.face[Math.round(v * g.H) * g.W + Math.round(u * g.W)] < 0; k2++) (u += (0.5 - u) * 0.35), (v += ((top + span * 0.5) / g.H - v) * 0.35);
   }
-  const s = band ? (MOTIFS[k].line ? 0.12 : 0.07) : 0.2 * (aspect(k).h < 0.7 ? 1.15 : 1);
-  const m = { id: uid(), k, x: u, y: Math.max(0.08, Math.min(0.92, tv)), s, r: 0, c: MOTIFS[k].ink, st: S.style };
+  const m = { id: uid(), k, x: u, y: Math.max(0.04, Math.min(0.96, v)), z: aspect(k).h < 0.6 && !band ? 2 : 1, r: 0, c: MOTIFS[k].ink };
   const target = view.projectUV(u, m.y);
   const [tx, ty] = view.toClient(target.x, target.y);
   const finish = () => {
@@ -756,8 +726,8 @@ function placeMotif(k, btn) {
     S.sel = m.id;
     trayDecor();
   };
-  if (S.style === 'stamp') stampFx(k, m.c, tx, ty, btn, finish);
-  else paperFx(k, m.c, tx, ty, btn, finish);
+  if (isSprite(k)) paperFx(k, m.c, tx, ty, btn, finish);
+  else stampFx(k, m.c, tx, ty, btn, finish);
 }
 
 function stampBlock(k, color) {
@@ -785,6 +755,7 @@ function stampBlock(k, color) {
 
 function stampFx(k, ci, x, y, btn, done) {
   const fx = $('#fx');
+  x -= app.getBoundingClientRect().left; // 넓은 화면에서는 가운데 세로 판 기준
   btn?.classList.remove('dip');
   void btn?.offsetWidth;
   btn?.classList.add('dip');
@@ -813,11 +784,13 @@ function stampFx(k, ci, x, y, btn, done) {
 
 function paperFx(k, ci, x, y, btn, done) {
   const fx = $('#fx');
-  const cv = thumb(k, INK[ci].hex, 26, 'paper');
+  const appL = app.getBoundingClientRect().left;
+  x -= appL;
+  const cv = thumb(k, INK[ci].hex);
   cv.className = 'fx-paper';
   const sc = L.P;
   const r = btn?.getBoundingClientRect() || { left: x, top: y + 100, width: 0, height: 0 };
-  const sx = r.left + r.width / 2;
+  const sx = r.left + r.width / 2 - appL;
   const sy = r.top + r.height / 2;
   Object.assign(cv.style, { width: `${cv.width * sc}px`, height: `${cv.height * sc}px`, left: `${x - (cv.width * sc) / 2}px`, top: `${y - (cv.height * sc) / 2}px`, transform: `translate(${sx - x}px, ${sy - y}px) rotate(-25deg) scale(.6)` });
   fx.append(cv);
@@ -991,7 +964,7 @@ function renderWish() {
         { class: 'field' },
         el('i', {}, '위치'),
         el('span', { class: 'count', style: { textAlign: 'left', flex: 1 } }, '위 풍등의 글자를 끌어서 옮겨요'),
-        el('button', { class: 'chip', on: { click: centerText } }, '정면 가운데로'),
+        el('button', { class: 'chip', on: { click: centerText } }, '가운데로'),
       ),
     );
   }
@@ -1004,9 +977,8 @@ function renderWish() {
 }
 
 function centerText() {
-  const u = frontU(S.design.shape, view.angle);
   const box = textBox(geometry(S.design.shape));
-  commit((d) => ((d.text.x = u), (d.text.y = (box.tvTop + box.tvBot) / 2)));
+  commit((d) => ((d.text.x = box.cx), (d.text.y = box.cy)));
   sfx.tap();
 }
 
@@ -1034,20 +1006,18 @@ canvas.addEventListener('pointerdown', (e) => {
   } catch {}
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const [ax, ay] = view.toArt(e.clientX, e.clientY);
-  view.target = null;
   if (pointers.size === 2 && S.screen === 'decor' && selMotif()) {
     // 두 손가락: 크기·회전
     const [a, b] = [...pointers.values()];
     const m = selMotif();
     if (drag?.kind !== 'pinch') snapshot();
-    drag = { kind: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, a0: Math.atan2(b.y - a.y, b.x - a.x), s0: m.s, r0: m.r };
+    drag = { kind: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, a0: Math.atan2(b.y - a.y, b.x - a.x), s0: m.z, r0: m.r };
     return;
   }
   if (pointers.size > 1) return;
   drag = { kind: 'pending', x0: e.clientX, y0: e.clientY, lastX: e.clientX, t: performance.now(), ax, ay, moved: false };
   // 한지: 면 위에서 누르면 바로 붙이고, 끌면 지나가는 면마다 붙인다
   if (S.screen === 'paper') {
-    view.preparePick();
     const f = view.facePick(ax, ay);
     if (f >= 0) {
       drag = { kind: 'paint', done: new Set(), snapped: false };
@@ -1073,8 +1043,6 @@ canvas.addEventListener('pointerdown', (e) => {
       let dy = 0;
       if (hit) {
         dx = hit.tx / view.skin.W - m.x;
-        if (dx > 0.5) dx -= 1;
-        if (dx < -0.5) dx += 1;
         dy = hit.ty / view.skin.H - m.y;
       }
       drag = { kind: 'motif', id: m.id, dx, dy, snapped: false };
@@ -1086,14 +1054,9 @@ canvas.addEventListener('pointerdown', (e) => {
     const b = view.skin.textBounds;
     if (hit && b) {
       const W = view.skin.W;
-      let tx = hit.tx;
-      if (tx < b.x0 - 6 && tx + W <= b.x1 + 6) tx += W;
-      if (tx > b.x1 + 6 && tx - W >= b.x0 - 6) tx -= W;
+      const tx = hit.tx;
       if (tx >= b.x0 - 6 && tx <= b.x1 + 6 && hit.ty >= b.y0 - 6 && hit.ty <= b.y1 + 6) {
-        let dx = hit.tx / W - S.design.text.x;
-        if (dx > 0.5) dx -= 1;
-        if (dx < -0.5) dx += 1;
-        drag = { kind: 'text', dx, dy: hit.ty / view.skin.H - S.design.text.y, snapped: false };
+        drag = { kind: 'text', dx: tx / W - S.design.text.x, dy: hit.ty / view.skin.H - S.design.text.y, snapped: false };
       }
     }
   }
@@ -1113,7 +1076,7 @@ canvas.addEventListener('pointermove', (e) => {
     commit(
       (dd) => {
         const x = dd.motifs.find((q) => q.id === m.id);
-        x.s = Math.max(0.05, Math.min(band ? 0.2 : 0.8, drag.s0 * (d / drag.d0)));
+        x.z = Math.max(1, Math.min(band ? 3 : 4, Math.round(drag.s0 * (d / drag.d0))));
         if (!band) x.r = Math.round((drag.r0 + ((ang - drag.a0) * 180) / Math.PI + 360) % 360);
       },
       { snap: false },
@@ -1129,8 +1092,8 @@ canvas.addEventListener('pointermove', (e) => {
   if (drag.kind === 'motif' || drag.kind === 'text') {
     const [ax, ay] = view.toArt(e.clientX, e.clientY);
     const hit = view.texelAt(ax, ay);
-    if (!hit || !hit.front) return;
-    const nx = (((hit.tx / view.skin.W - drag.dx) % 1) + 1) % 1;
+    if (!hit) return;
+    const nx = Math.max(0.03, Math.min(0.97, hit.tx / view.skin.W - drag.dx));
     const ny = Math.max(0.03, Math.min(0.97, hit.ty / view.skin.H - drag.dy));
     if (!drag.snapped) {
       snapshot();
@@ -1140,19 +1103,7 @@ canvas.addEventListener('pointermove', (e) => {
     else commit((dd) => Object.assign(dd.text, { x: nx, y: ny }), { snap: false });
     return;
   }
-  // 돌리기
-  const dx = e.clientX - drag.lastX;
-  if (drag.kind === 'pending' && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 7) drag.kind = 'rotate';
-  if (drag.kind === 'rotate') {
-    const now = performance.now();
-    const k = 2.6 / Math.max(200, view.css.w);
-    view.angle += dx * k * Math.PI;
-    const dt = Math.max(1, now - drag.t) / 1000;
-    view.vel = ((dx * k * Math.PI) / dt) * 0.6;
-    drag.t = now;
-    view.dirty = true;
-  }
-  drag.lastX = e.clientX;
+  if (drag.kind === 'pending' && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 7) drag.kind = 'none';
 });
 
 const endPointer = (e) => {
@@ -1166,7 +1117,6 @@ const endPointer = (e) => {
     return;
   }
   if (drag.kind === 'pending' && e.type === 'pointerup') tapLantern(drag.ax, drag.ay);
-  if (drag.kind === 'rotate' && performance.now() - drag.t > 80) view.vel = 0;
   if (drag.kind === 'motif' || drag.kind === 'text') persist();
   if (drag.kind === 'paint') {
     if (drag.done.size) sfx.stick();
@@ -1296,6 +1246,12 @@ function launched() {
   }, 1200);
   const rec = currentRecord(Date.now());
   store.upsertMine(rec);
+  // 모두의 밤하늘에 올린다 (서버가 없으면 이 기기에만)
+  shareLantern({ uid: deviceId(), design: rec.design, nick: playerNick(), animal: playerAnimal() }).then((ok) => {
+    if (!ok) return;
+    const mine = store.loadMine().find((x) => x.id === rec.id);
+    if (mine) store.upsertMine({ ...mine, shared: 1 });
+  });
   store.clearDraft();
   S.draft = null;
   S.draftLive = false;
@@ -1303,7 +1259,17 @@ function launched() {
   S.justFlown = rec.id;
 }
 
-// ───────────────────────── 소원의 밤하늘 (내가 날린 풍등) ─────────────────────────
+// ───────────────────────── 소원의 밤하늘 (모두의 풍등 + 마을 사람들 풍등) ─────────────────────────
+
+function deviceId() {
+  try {
+    let id = localStorage.getItem('sv_lamp_uid');
+    if (!id) localStorage.setItem('sv_lamp_uid', (id = uid()));
+    return id;
+  } catch {
+    return 'anon';
+  }
+}
 
 function startSky() {
   tray.replaceChildren();
@@ -1314,7 +1280,7 @@ function startSky() {
   sk.setBackdrop(playerAnimal());
   wind(true);
   const flown = store.loadMine().filter((r) => r.flown);
-  const status = el('div', { class: 'status', style: { top: `calc(${$('#top').getBoundingClientRect().bottom + 4}px)` } }, flown.length ? `${flown.length}개의 소원이 떠 있어요` : '아직 날린 풍등이 없어요');
+  const status = el('div', { class: 'status', style: { top: `calc(${$('#top').getBoundingClientRect().bottom + 4}px)` } }, '');
   status.id = 'skystatus';
   const ui = el(
     'div',
@@ -1325,8 +1291,23 @@ function startSky() {
   );
   ui.id = 'skyui';
   app.append(status, ui);
-  // 최근에 날린 것부터 한 화면에 (너무 많으면 최근 24개)
-  sk.setItems(flown.slice(0, 24).map((r) => ({ key: r.id, design: r.design, mine: r.id === S.justFlown, local: r })));
+  // 내 풍등 → 마을 사람들(NPC) → 다른 사람들 (모두 한 화면에)
+  const nick = playerNick() || '나';
+  const mineItems = flown.slice(0, 20).map((r) => ({ key: r.id, design: r.design, mine: r.id === S.justFlown, local: { ...r, nick, me: true } }));
+  const npcItems = NPC_LANTERNS.map((r) => ({ key: r.key, design: r.design, local: r }));
+  const show = (others) => {
+    const items = [...mineItems, ...npcItems, ...others.map((r) => ({ key: r.key, design: r.design, local: r }))];
+    // 섞어서 놓되 내 풍등은 앞쪽(아래)에서 잘 보이게
+    sk.setItems(items);
+    status.textContent = `${items.length}개의 소원이 떠 있어요`;
+  };
+  show([]);
+  const me = deviceId();
+  fetchSky(60).then((rows) => {
+    if (scene !== sk) return;
+    const others = rows.filter((r) => r.uid !== me);
+    if (others.length) show(others);
+  });
   S.justFlown = null;
 }
 
@@ -1358,7 +1339,8 @@ function openSheet(r) {
   const phrase = d.text.on && d.text.t ? `“${d.text.t}”` : '이름 없는 소원';
   const close = () => ((sheet.hidden = true), sheet.replaceChildren());
   const letter = el('div', { class: 'letter' });
-  letter.append(el('div', { class: 'sheet-top' }, cv, el('div', {}, el('h3', {}, phrase), el('p', {}, shapeNameOf(d.shape), el('br'), r.flown ? dateText(r.flown) : '보관 중'))));
+  const who = r.npc ? el('span', { class: 'who' }, r.nick, el('em', { class: 'npc-tag' }, 'NPC')) : r.nick ? el('span', { class: 'who' }, r.me ? `${r.nick} (나)` : r.nick) : null;
+  letter.append(el('div', { class: 'sheet-top' }, cv, el('div', {}, who, el('h3', {}, phrase), el('p', {}, shapeNameOf(d.shape), el('br'), r.flown ? (r.npc ? '새해 첫날 밤 날림' : dateText(r.flown)) : '보관 중'))));
   const foot = el('div', { class: 'sheet-foot' }, el('button', { class: 'btn navy sm', on: { click: close } }, '닫기'));
   letter.append(foot, plumMark());
   sheet.replaceChildren(letter);
@@ -1522,10 +1504,7 @@ async function boot() {
     await Promise.race([document.fonts.load('700 12px SnowText'), new Promise((r) => setTimeout(r, 1500))]);
   } catch {}
   S.draft = store.loadDraft();
-  if (S.draft) {
-    S.design = S.draft.design;
-    view.angle = S.draft.angle;
-  }
+  if (S.draft) S.design = S.draft.design;
   view.setDesign(S.design);
   layout();
   go('start');

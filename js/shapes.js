@@ -1,55 +1,15 @@
-// 풍등 6가지 모양 — 단면(위에서 본 모양) × 옆선(아래→꼭대기)으로 만든 3D 표면과 대나무 골조.
-// 텍스처 좌표: u = 둘레 위치(0~1, 길이 기준), tv = 위에서부터 0~1 (옆선 길이 기준)
-// 면(face) = 띠(band) × 칸(sector). 한지는 면마다 붙는다.
+// 풍등 모양 (2D 앞면) — 앞에서 본 모습만 만들고 꾸민다. 뒷면은 앞면과 대칭이라 따로 다루지 않는다.
+// 좌표: x 가운데 0, y 바닥 0 → 위로. 단위 1 = 텍스처 TEX_S 픽셀.
+// 텍스처 한 칸(텍셀)마다 미리 계산해 둔다: 면 번호, 대나무 골조, 음영.
+//
+// 대칭 모양(sym): 옆선(반지름 r, 높이 y)과 앞에서 보이는 세로 뼈대 각도(meridians)로 면을 나눈다.
+//   세로 뼈대 x = r·sin(각도), 가로 고리는 위에서 살짝 내려다본 곡선(앞쪽이 아래로 휜다).
+// 직접 그린 모양: 꽃(세워진 꽃잎 5장), 동물(동그란 얼굴 + 귀 두 개).
 
-const TAU = Math.PI * 2;
-const SECT_N = 1024; // 단면 표 해상도
-const PROF_N = 512; // 옆선 표 해상도
+export const TEX_S = 92;
+const ELL = 0.16; // 고리가 휘는 정도 (위에서 내려다보는 정도)
+const D2R = Math.PI / 180;
 
-/** 정N각형 단면 (꼭짓점이 u=k/N) */
-function polygonSection(n, rot = 0) {
-  const pts = [];
-  for (let k = 0; k < n; k++) {
-    const a = rot + (k / n) * TAU;
-    pts.push([Math.cos(a), Math.sin(a)]);
-  }
-  return (u) => {
-    const f = u * n;
-    const k = Math.floor(f) % n;
-    const t = f - Math.floor(f);
-    const a = pts[k];
-    const b = pts[(k + 1) % n];
-    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-  };
-}
-
-/** 극좌표 반지름 함수 R(φ)로 정의한 단면 → 길이 기준으로 다시 고른다 */
-function radialSection(R, phase = 0) {
-  const M = 4096;
-  const raw = [];
-  for (let i = 0; i <= M; i++) {
-    const a = phase + (i / M) * TAU;
-    const r = R(a - phase);
-    raw.push([Math.cos(a) * r, Math.sin(a) * r]);
-  }
-  const cum = [0];
-  for (let i = 1; i <= M; i++) cum.push(cum[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
-  const L = cum[M];
-  return (u) => {
-    const target = (((u % 1) + 1) % 1) * L;
-    let lo = 0;
-    let hi = M;
-    while (hi - lo > 1) {
-      const mid = (lo + hi) >> 1;
-      if (cum[mid] <= target) lo = mid;
-      else hi = mid;
-    }
-    const t = (target - cum[lo]) / (cum[hi] - cum[lo] || 1);
-    return [raw[lo][0] + (raw[hi][0] - raw[lo][0]) * t, raw[lo][1] + (raw[hi][1] - raw[lo][1]) * t];
-  };
-}
-
-/** 부드러운 곡선(캣멀롬)으로 옆선 점들을 잇는다. sharp 표시된 점은 꺾인다 */
 function smoothProfile(points, steps = 24) {
   const out = [];
   for (let i = 0; i < points.length - 1; i++) {
@@ -57,11 +17,9 @@ function smoothProfile(points, steps = 24) {
     const p1 = points[i];
     const p2 = points[i + 1];
     const p3 = points[Math.min(points.length - 1, i + 2)];
-    const straight = p1[2] === 'line';
     for (let s = 0; s < steps; s++) {
       const t = s / steps;
-      if (straight || p1[2] === 'sharp' || p2[2] === 'sharp') {
-        // 꺾이는 점 주변은 직선
+      if (p1[2] === 'sharp' && p2[2] === 'sharp') {
         out.push([p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t]);
         continue;
       }
@@ -78,242 +36,408 @@ function smoothProfile(points, steps = 24) {
 
 export const SHAPES = [
   {
+    id: 'wish',
+    name: '소원등',
+    desc: '위가 넓은 풍등',
+    kind: 'sym',
+    profile: [[0.6, 0, 'sharp'], [0.78, 0.6], [0.95, 1.25], [1, 1.62], [0.9, 2.02], [0.64, 2.22, 'sharp']],
+    meridians: [-67.5, -22.5, 22.5, 67.5],
+    faceted: true,
+    rings: [0, 0.85, 1.62, 2.22],
+    lid: true,
+  },
+  {
     id: 'square',
     name: '사각등',
-    desc: '직사각형 전통 등',
-    section: { kind: 'poly', n: 4, rot: Math.PI / 4 },
-    scaleXZ: 0.82,
-    profile: [[1, 0, 'sharp'], [1, 2.25, 'sharp'], [0, 2.25, 'sharp']],
-    rings: [0, 2.25],
-    burnerR: 0.55,
+    desc: '네모난 전통 등',
+    kind: 'sym',
+    profile: [[0.95, 0, 'sharp'], [0.95, 2.1, 'sharp']],
+    meridians: [-90, 0, 90],
+    faceted: true,
+    rings: [0, 0.7, 1.4, 2.1],
+    lid: true,
   },
   {
     id: 'round',
     name: '둥근등',
     desc: '둥근 구형 등',
-    section: { kind: 'round', n: 8 },
-    scaleXZ: 1,
+    kind: 'sym',
     profileFn: () => {
       const pts = [];
-      const a0 = (-62 * Math.PI) / 180;
-      for (let i = 0; i <= 40; i++) {
-        const a = a0 + ((Math.PI / 2 - 0.42 - a0) * i) / 40;
-        pts.push([Math.cos(a), 1.08 + Math.sin(a)]);
+      const a0 = -60 * D2R;
+      const a1 = 64 * D2R;
+      for (let i = 0; i <= 48; i++) {
+        const a = a0 + ((a1 - a0) * i) / 48;
+        pts.push([Math.cos(a), Math.sin(a) - Math.sin(a0)]);
       }
-      const top = pts[pts.length - 1];
-      pts.push([top[0], top[1] + 0.08]);
-      pts.push([0, top[1] + 0.08]);
       return pts;
     },
-    ringYs: 'auto',
-    ringAngles: [-62, -30, 0, 30],
-    burnerR: 0.4,
-  },
-  {
-    id: 'wish',
-    name: '소원등',
-    desc: '위가 넓은 풍등',
-    section: { kind: 'poly', n: 8, rot: Math.PI / 8 },
-    scaleXZ: 1,
-    profile: [[0.6, 0, 'sharp'], [0.78, 0.6], [0.95, 1.25], [1, 1.62], [0.9, 2.02], [0.62, 2.22, 'sharp'], [0, 2.26, 'sharp']],
-    rings: [0, 1.62, 2.22],
-    burnerR: 0.5,
+    meridians: [-90, -45, 0, 45, 90],
+    faceted: false,
+    ringsFn: () => {
+      const b = -Math.sin(-60 * D2R);
+      return [0, b - 0.45, b, b + 0.45, b + Math.sin(64 * D2R)];
+    },
+    lid: true,
   },
   {
     id: 'roof',
     name: '기와등',
     desc: '한옥 지붕 육각등',
-    section: { kind: 'poly', n: 6, rot: 0 },
-    scaleXZ: 0.95,
-    profile: [[1, 0, 'sharp'], [1, 1.32, 'sharp'], [1.24, 1.34, 'sharp'], [0.82, 1.74], [0.34, 2.06, 'sharp'], [0.34, 2.16, 'sharp'], [0, 2.16, 'sharp']],
-    rings: [0, 1.32, 1.34, 2.06],
-    burnerR: 0.55,
+    kind: 'sym',
+    profile: [[1, 0, 'sharp'], [1, 1.32, 'sharp'], [1.22, 1.34, 'sharp'], [0.8, 1.74], [0.36, 2.06, 'sharp']],
+    meridians: [-90, -30, 30, 90],
+    faceted: true,
+    rings: [0, 0.66, 1.32, 2.06],
+    lid: true,
   },
   {
     id: 'diamond',
     name: '마름모등',
     desc: '다이아몬드 등',
-    section: { kind: 'poly', n: 4, rot: Math.PI / 4 },
-    scaleXZ: 1,
-    profile: [[0.2, 0, 'sharp'], [1, 1.08, 'sharp'], [0.05, 2.36, 'sharp'], [0, 2.36, 'sharp']],
-    rings: [0, 1.08],
-    burnerR: 0.14,
+    kind: 'sym',
+    profile: [[0.2, 0, 'sharp'], [1, 1.1, 'sharp'], [0.02, 2.3, 'sharp']],
+    meridians: [-90, 0, 90],
+    faceted: true,
+    rings: [0, 0.55, 1.1, 1.7, 2.3],
+    lid: false,
   },
-  {
-    id: 'flower',
-    name: '꽃잎등',
-    desc: '꽃잎 곡선 등',
-    section: { kind: 'flower', n: 5 },
-    scaleXZ: 1.04,
-    profile: [[0.9, 0, 'sharp'], [0.98, 0.55], [1, 1.0], [0.94, 1.5, 'sharp'], [0, 1.5, 'sharp']],
-    rings: [0, 1.5],
-    burnerR: 0.5,
-  },
+  { id: 'flower', name: '꽃잎등', desc: '세워진 꽃 모양 등', kind: 'flower' },
+  { id: 'animal', name: '동물등', desc: '귀가 쫑긋한 동물 얼굴 등', kind: 'animal' },
 ];
 
 export const SHAPE_BY_ID = Object.fromEntries(SHAPES.map((s) => [s.id, s]));
 export const DEFAULT_SHAPE = 'wish';
 
+// ───────────────────────── 대칭 모양 ─────────────────────────
+
+function symGeometry(sh) {
+  const raw = sh.profileFn ? sh.profileFn() : smoothProfile(sh.profile);
+  const rings = sh.ringsFn ? sh.ringsFn() : sh.rings;
+  const yTop = rings[rings.length - 1];
+  const N = 800;
+  const R = new Float32Array(N + 1);
+  for (let i = 0; i <= N; i++) {
+    const y = (i / N) * yTop;
+    let best = 0;
+    for (let k = 0; k < raw.length - 1; k++) {
+      const [r0, y0] = raw[k];
+      const [r1, y1] = raw[k + 1];
+      if (y < Math.min(y0, y1) - 1e-9 || y > Math.max(y0, y1) + 1e-9) continue;
+      const r = Math.abs(y1 - y0) < 1e-9 ? Math.max(r0, r1) : r0 + ((r1 - r0) * (y - y0)) / (y1 - y0);
+      if (r > best) best = r;
+    }
+    R[i] = best;
+  }
+  const idx = (y) => Math.max(0, Math.min(N, Math.round((y / yTop) * N)));
+  const Rat = (y) => R[idx(y)];
+  const slopeAt = (y) => {
+    const i = idx(y);
+    return (R[Math.min(N, i + 3)] - R[Math.max(0, i - 3)]) / ((6 * yTop) / N);
+  };
+  const mer = sh.meridians.map((d) => d * D2R);
+  const silK = Math.max(...mer.map((a) => Math.abs(Math.sin(a))));
+  const maxR = Math.max(...R);
+  // 고리 깊이 d(xn): xn = x / (반지름·silK), 앞쪽으로 얼마나 나와 있는가 (0~1)
+  const pts = mer.map((a) => [Math.sin(a) / silK, Math.cos(a)]);
+  const depth = (xn) => {
+    if (!sh.faceted) return Math.sqrt(Math.max(0, 1 - xn * xn));
+    if (xn <= pts[0][0]) return pts[0][1];
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [x0, d0] = pts[k];
+      const [x1, d1] = pts[k + 1];
+      if (xn <= x1) return d0 + ((d1 - d0) * (xn - x0)) / (x1 - x0 || 1);
+    }
+    return pts[pts.length - 1][1];
+  };
+  const ring = (y) => ({ y, r: Rat(y) * silK, e: ELL * Rat(y) });
+  const arc = (g, x) => (g.r > 0.001 ? g.e * depth(Math.max(-1, Math.min(1, x / g.r))) : 0);
+  const inner = rings.slice(1, -1).map(ring);
+  const top = ring(yTop);
+  const bottom = ring(0);
+  const cols = mer.length - 1;
+  const bandCount = inner.length + 1;
+  const lidFace = sh.lid ? bandCount * cols : -1;
+  const faceCount = bandCount * cols + (sh.lid ? 1 : 0);
+  const lightA = -0.55;
+
+  return {
+    yMin: -bottom.e - 0.02,
+    yMax: sh.lid ? yTop + top.e + 0.02 : yTop + 0.02,
+    xMax: maxR * silK + 0.04,
+    faceCount,
+    at(x, y) {
+      if (sh.lid && top.r > 0.01) {
+        if (Math.abs(x) <= top.r) {
+          const a = arc(top, x);
+          if (y > yTop - a && y <= yTop + a) return { face: lidFace, shade: 1.1 };
+          if (y > yTop + a) return null;
+        } else if (y > yTop) return null;
+      } else if (y > yTop) return null;
+      if (y < 0) {
+        if (Math.abs(x) > bottom.r || y < -arc(bottom, x)) return null;
+      }
+      const yy = Math.max(0, Math.min(yTop, y));
+      const r = Rat(yy);
+      if (r <= 0.001 || Math.abs(x) > r * silK) return null;
+      // 세로 뼈대: 그 높이의 단면에서 x 가 어느 각도 구간에 있는가
+      const xn = x / (r * silK);
+      let col = 0;
+      for (let k = 1; k < pts.length - 1; k++) if (xn > pts[k][0]) col = k;
+      let band = 0;
+      for (const g of inner) if (y > g.y - arc(g, x)) band++;
+      const a = sh.faceted ? (mer[col] + mer[col + 1]) / 2 : Math.asin(Math.max(-1, Math.min(1, xn * silK)));
+      const shade = 0.68 + 0.38 * Math.cos(a - lightA) - Math.max(-0.14, Math.min(0.14, slopeAt(yy) * 0.16));
+      return { face: band * cols + col, shade };
+    },
+    backRings: [bottom, ...inner, top],
+    burnerY: 0.05,
+    textArea() {
+      const ys = [0, ...inner.map((g) => g.y), yTop];
+      // 넓고 가운데에 가까운 단
+      const score = (i) => ys[i + 1] - ys[i] - 0.25 * Math.abs((ys[i] + ys[i + 1]) / 2 - yTop * 0.5);
+      let bi = 0;
+      for (let i = 1; i < ys.length - 1; i++) if (score(i) > score(bi)) bi = i;
+      let y0 = ys[bi];
+      let y1 = ys[bi + 1];
+      if (y1 - y0 < 0.6) {
+        const c = yTop / 2;
+        y0 = c - 0.45;
+        y1 = c + 0.45;
+      }
+      const rMid = Math.min(Rat(y0 + 0.05), Rat(y1 - 0.05), Rat((y0 + y1) / 2)) * silK;
+      return { x0: -rMid * 0.86, x1: rMid * 0.86, y0: y0 + 0.08, y1: y1 - 0.04 };
+    },
+  };
+}
+
+// ───────────────────────── 세워진 꽃 (앞에서 본 꽃잎 5장) ─────────────────────────
+
+function flowerGeometry() {
+  const C = { x: 0, y: 1.12 };
+  const petals = Array.from({ length: 5 }, (_, k) => {
+    const a = Math.PI / 2 + (k * 2 * Math.PI) / 5;
+    return { a, cx: C.x + Math.cos(a) * 0.58, cy: C.y + Math.sin(a) * 0.58 };
+  });
+  const local = (p, x, y) => {
+    const dx = x - p.cx;
+    const dy = y - p.cy;
+    return [dx * Math.cos(p.a) + dy * Math.sin(p.a), -dx * Math.sin(p.a) + dy * Math.cos(p.a)];
+  };
+  // 꽃잎: 바깥쪽이 둥글고 살짝 오목한(하트처럼) 끝
+  const inPetal = (p, x, y) => {
+    const [u, v] = local(p, x, y);
+    const rx = 0.6;
+    const ry = 0.48 * (1 - Math.max(0, -u) * 0.35);
+    if ((u * u) / (rx * rx) + (v * v) / (ry * ry) > 1) return false;
+    return !(u > 0.44 && Math.abs(v) < 0.07 + (u - 0.44) * 0.2 && u > 0.5);
+  };
+  const RC = 0.34;
+  return {
+    yMin: 0.02,
+    yMax: 2.28,
+    xMax: 1.2,
+    faceCount: 6,
+    at(x, y) {
+      const dx = x - C.x;
+      const dy = y - C.y;
+      const r = Math.hypot(dx, dy);
+      if (r <= RC) return { face: 5, shade: 1.08 - (r / RC) * 0.12 + (-dx + dy) * 0.25 };
+      let best = -1;
+      let bd = 1e9;
+      petals.forEach((p, k) => {
+        if (!inPetal(p, x, y)) return;
+        const d = Math.hypot(x - p.cx, y - p.cy);
+        if (d < bd) (bd = d), (best = k);
+      });
+      if (best < 0) return null;
+      const p = petals[best];
+      const [u, v] = local(p, x, y);
+      const dome = 1 - Math.min(1, (u / 0.6) ** 2 + (v / 0.48) ** 2);
+      const shade = 0.7 + 0.26 * dome + 0.2 * (-(x - C.x) * 0.5 + (y - C.y) * 0.5) * 0.6;
+      return { face: best, shade };
+    },
+    backRings: [],
+    burnerY: 0.0,
+    textArea() {
+      return { x0: -0.72, x1: 0.72, y0: C.y - 0.58, y1: C.y + 0.5 };
+    },
+  };
+}
+
+// ───────────────────────── 동물 얼굴 (동그라미 + 귀) ─────────────────────────
+
+function animalGeometry() {
+  const CY = 1.0;
+  const RH = 1.0;
+  const mer = [-90, -45, 0, 45, 90].map((d) => d * D2R);
+  const ringYs = [0.48, 1.0, 1.52];
+  const ears = [-1, 1].map((s) => ({ s, cx: s * 0.62, cy: 1.84, a: s * 0.4 }));
+  const inEar = (e, x, y) => {
+    const dx = x - e.cx;
+    const dy = y - e.cy;
+    // 귀 좌표: 위쪽(v>0) 은 뾰족하게 좁아진다
+    const u = dx * Math.cos(e.a) + dy * Math.sin(e.a);
+    const v = -dx * Math.sin(e.a) + dy * Math.cos(e.a);
+    const ry = v > 0 ? 0.5 : 0.36;
+    const t = Math.max(0, v) / 0.5;
+    const rx = 0.32 * (1 - t * t * 0.65);
+    return (u * u) / (rx * rx) + (v * v) / (ry * ry) <= 1;
+  };
+  return {
+    yMin: -0.02,
+    yMax: 2.4,
+    xMax: 1.04,
+    faceCount: 18,
+    at(x, y) {
+      const dy = y - CY;
+      if (x * x + dy * dy <= RH * RH) {
+        const w = Math.sqrt(Math.max(1e-6, RH * RH - dy * dy));
+        const phi = Math.asin(Math.max(-1, Math.min(1, x / w)));
+        let col = 0;
+        for (let k = 1; k < mer.length - 1; k++) if (phi > mer[k]) col = k;
+        let band = 0;
+        for (const ry of ringYs) {
+          const rw = Math.sqrt(Math.max(0, RH * RH - (ry - CY) ** 2));
+          const a = ELL * rw * Math.sqrt(Math.max(0, 1 - (x / (rw || 1)) ** 2));
+          if (y > ry - a) band++;
+        }
+        const nz = Math.sqrt(Math.max(0, 1 - (x * x + dy * dy) / (RH * RH)));
+        const shade = 0.6 + 0.46 * (nz * 0.72 - (x / RH) * 0.32 + (dy / RH) * 0.22);
+        return { face: band * 4 + col, shade };
+      }
+      for (const e of ears) if (inEar(e, x, y)) return { face: e.s < 0 ? 16 : 17, shade: e.s < 0 ? 1.02 : 0.84 };
+      return null;
+    },
+    backRings: ringYs.map((y) => {
+      const r = Math.sqrt(Math.max(0, RH * RH - (y - CY) ** 2));
+      return { y, r, e: ELL * r, round: true };
+    }),
+    burnerY: 0.06,
+    textArea() {
+      return { x0: -0.7, x1: 0.7, y0: 0.5, y1: 1.46 };
+    },
+  };
+}
+
+// ───────────────────────── 텍셀 지도 ─────────────────────────
+
 const cache = new Map();
 
-/** 모양별 계산 결과 (단면 표·옆선 표·띠·골조) */
+/**
+ * 모양 계산 결과 (모두 텍스처 픽셀 기준):
+ *  W,H / face(Int16, -1 바깥) / shade(Float32) / rib(Uint8: 1 골조, 2 묶은 자리, 3 뒤쪽 고리)
+ *  faceBox[f] = {ty0, ty1}  /  text {x0,x1,ty0,ty1}  /  baseTy 바닥 줄  /  burner {tx, ty}
+ */
 export function geometry(id) {
   if (cache.has(id)) return cache.get(id);
   const sh = SHAPE_BY_ID[id] ?? SHAPE_BY_ID[DEFAULT_SHAPE];
-  const n = sh.section.n;
-  const sx = sh.scaleXZ ?? 1;
-
-  // ── 단면
-  let sec;
-  let ribUs;
-  if (sh.section.kind === 'poly') {
-    sec = polygonSection(n, sh.section.rot);
-    ribUs = Array.from({ length: n }, (_, k) => k / n);
-  } else if (sh.section.kind === 'round') {
-    sec = (u) => [Math.cos(u * TAU), Math.sin(u * TAU)];
-    ribUs = Array.from({ length: n }, (_, k) => k / n);
-  } else {
-    // 꽃잎: 5장의 둥근 꽃잎, 오목한 곳(=골조)이 u=k/5
-    const R = (a) => 0.7 + 0.3 * Math.pow(Math.abs(Math.sin((a * n) / 2)), 0.65);
-    sec = radialSection(R, 0);
-    ribUs = Array.from({ length: n }, (_, k) => k / n);
-  }
-  const SX = new Float32Array(SECT_N);
-  const SZ = new Float32Array(SECT_N);
-  const NX = new Float32Array(SECT_N);
-  const NZ = new Float32Array(SECT_N);
-  for (let i = 0; i < SECT_N; i++) {
-    const p = sec(i / SECT_N);
-    SX[i] = p[0] * sx;
-    SZ[i] = -p[1] * sx; // 시계 방향: 앞에서 볼 때 u가 왼쪽→오른쪽으로 늘어난다
-  }
-  let perim = 0;
-  for (let i = 0; i < SECT_N; i++) {
-    const j = (i + 1) % SECT_N;
-    const k = (i - 1 + SECT_N) % SECT_N;
-    const tx = SX[j] - SX[k];
-    const tz = SZ[j] - SZ[k];
-    const l = Math.hypot(tx, tz) || 1;
-    // 바깥쪽 법선 (반시계 진행 기준)
-    NX[i] = tz / l;
-    NZ[i] = -tx / l;
-    perim += Math.hypot(SX[j] - SX[i], SZ[j] - SZ[i]);
-  }
-  // 법선 방향 확인 (바깥을 보게)
-  let dot = 0;
-  for (let i = 0; i < SECT_N; i += 64) dot += NX[i] * SX[i] + NZ[i] * SZ[i];
-  if (dot < 0) for (let i = 0; i < SECT_N; i++) (NX[i] = -NX[i]), (NZ[i] = -NZ[i]);
-
-  // ── 옆선
-  const rawPts = sh.profileFn ? sh.profileFn() : smoothProfile(sh.profile);
-  const cum = [0];
-  for (let i = 1; i < rawPts.length; i++) cum.push(cum[i - 1] + Math.hypot(rawPts[i][0] - rawPts[i - 1][0], rawPts[i][1] - rawPts[i - 1][1]));
-  const L = cum[cum.length - 1];
-  const PR = new Float32Array(PROF_N);
-  const PY = new Float32Array(PROF_N);
-  const PNR = new Float32Array(PROF_N);
-  const PNY = new Float32Array(PROF_N);
-  let seg = 0;
-  for (let i = 0; i < PROF_N; i++) {
-    const s = (i / (PROF_N - 1)) * L;
-    while (seg < cum.length - 2 && cum[seg + 1] < s) seg++;
-    const t = (s - cum[seg]) / (cum[seg + 1] - cum[seg] || 1);
-    const a = rawPts[seg];
-    const b = rawPts[seg + 1];
-    PR[i] = a[0] + (b[0] - a[0]) * t;
-    PY[i] = a[1] + (b[1] - a[1]) * t;
-    const dr = b[0] - a[0];
-    const dy = b[1] - a[1];
-    const l = Math.hypot(dr, dy) || 1;
-    PNR[i] = dy / l;
-    PNY[i] = -dr / l;
-  }
-  const height = Math.max(...PY);
-  const maxR = Math.max(...PR) * sx;
-  const meridian = L;
-
-  // ── 띠: 옆선 길이(v, 아래 0 → 꼭대기 1) 기준 경계
-  const vAtY = (y) => {
-    for (let i = 1; i < PROF_N; i++) if (PY[i] >= y - 1e-6) return i / (PROF_N - 1);
-    return 1;
-  };
-  // ── 고리(가로 골조)의 옆선 위치
-  let ringVs = [];
-  if (sh.ringAngles) {
-    for (const deg of sh.ringAngles) {
-      const y = 1.08 + Math.sin((deg * Math.PI) / 180);
-      ringVs.push(vAtY(y));
-    }
-    ringVs.push(vAtY(PY[PROF_N - 1] - 0.08));
-  } else {
-    ringVs = sh.rings.map((y) => (y <= 0 ? 0 : vAtY(y)));
-  }
-
-  // ── 띠: 뼈대(가로 고리)로 나뉜 구역. 너무 얇은 구역은 이웃과 합친다
-  const cuts = [...ringVs].filter((v) => v > 0.03 && v < 0.97).sort((x, y) => x - y);
-  const bandTo = [];
-  let prev = 0;
-  for (const v of cuts) {
-    if (v - prev < 0.06) continue;
-    bandTo.push(v);
-    prev = v;
-  }
-  if (bandTo.length && 1 - bandTo[bandTo.length - 1] < 0.06) bandTo.pop();
-  bandTo.push(1);
-  const bandOf = (v) => {
-    for (let b = 0; b < bandTo.length; b++) if (v <= bandTo[b] + 1e-6) return b;
-    return bandTo.length - 1;
-  };
-  // 텍스처 기준(위→아래) 띠 경계 tv
-  const bandsTv = bandTo.map((to, b) => {
-    const from = b === 0 ? 0 : bandTo[b - 1];
-    return { name: `${b + 1}단`, tvTop: 1 - to, tvBot: 1 - from };
-  });
-  const faceCount = n * bandTo.length;
-
-  // 꼭대기 뚜껑(반지름이 0으로 모이는 곳)은 세로 골조를 그리지 않는다
-  let ribTopV = 1;
-  for (let i = PROF_N - 1; i > 0; i--) {
-    if (PR[i] > 0.12) {
-      ribTopV = i / (PROF_N - 1);
-      break;
+  const geo = sh.kind === 'sym' ? symGeometry(sh) : sh.kind === 'flower' ? flowerGeometry() : animalGeometry();
+  const W = Math.ceil(geo.xMax * 2 * TEX_S) + 6;
+  const H = Math.ceil((geo.yMax - geo.yMin) * TEX_S) + 6;
+  const x0 = -W / 2 / TEX_S;
+  const yTop = geo.yMax + 3 / TEX_S;
+  const N = W * H;
+  const face = new Int16Array(N).fill(-1);
+  const shade = new Float32Array(N);
+  for (let ty = 0; ty < H; ty++) {
+    const y = yTop - (ty + 0.5) / TEX_S;
+    for (let tx = 0; tx < W; tx++) {
+      const r = geo.at(x0 + (tx + 0.5) / TEX_S, y);
+      if (!r) continue;
+      const i = ty * W + tx;
+      face[i] = r.face;
+      shade[i] = Math.round(Math.max(0.45, Math.min(1.2, r.shade)) * 8) / 8; // 픽셀아트처럼 단계로
     }
   }
-
+  // 대나무 골조: 면과 면 사이(두께 3) + 바깥 테두리(두께 2)
+  const rib = new Uint8Array(N);
+  const F = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : face[y * W + x]);
+  for (let ty = 0; ty < H; ty++)
+    for (let tx = 0; tx < W; tx++) {
+      const i = ty * W + tx;
+      const f = face[i];
+      if (f < 0) continue;
+      const seen = new Set();
+      let edge = false;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const g = F(tx + dx, ty + dy);
+          if (g !== f) {
+            edge = true;
+            seen.add(g);
+          }
+        }
+      if (!edge) {
+        for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) if (F(tx + dx, ty + dy) < 0) edge = true;
+      }
+      if (!edge) continue;
+      let junction = false;
+      if (seen.size) {
+        const s2 = new Set([f]);
+        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) s2.add(F(tx + dx, ty + dy));
+        junction = s2.size >= 3 + (s2.has(-1) ? 1 : 0) || (s2.has(-1) && s2.size >= 3);
+      }
+      rib[i] = junction ? 2 : 1;
+    }
+  // 뒤쪽 고리 (한지 너머로 비치는 반대편 골조)
+  for (const g of geo.backRings) {
+    if (g.r <= 0.02) continue;
+    for (let k = 0; k <= 500; k++) {
+      const xn = -1 + (2 * k) / 500;
+      const x = xn * g.r;
+      const y = g.y + g.e * Math.sqrt(Math.max(0, 1 - xn * xn));
+      const tx = Math.round((x - x0) * TEX_S);
+      const ty = Math.round((yTop - y) * TEX_S);
+      for (const d of [0, 1]) {
+        const yy = ty + d;
+        if (tx < 0 || yy < 0 || tx >= W || yy >= H) continue;
+        const i = yy * W + tx;
+        if (!rib[i] && face[i] >= 0) rib[i] = 3;
+      }
+    }
+  }
+  const faceBox = Array.from({ length: geo.faceCount }, () => ({ ty0: 1e9, ty1: -1 }));
+  for (let i = 0; i < N; i++) {
+    const f = face[i];
+    if (f < 0) continue;
+    const ty = (i / W) | 0;
+    const b = faceBox[f];
+    if (ty < b.ty0) b.ty0 = ty;
+    if (ty > b.ty1) b.ty1 = ty;
+  }
+  const ta = geo.textArea();
   const g = {
     id: sh.id,
     shape: sh,
-    n,
-    SX, SZ, NX, NZ,
-    PR, PY, PNR, PNY,
-    perim,
-    meridian,
-    height,
-    maxR,
-    bandTo,
-    bandOf,
-    bands: bandsTv,
-    faceCount,
-    ribUs,
-    ringVs,
-    ribTopV,
-    // 텍스처 크기 (px). 둘레·옆선 길이에 비례
-    texW: Math.round(perim * TEX_S),
-    texH: Math.round(meridian * TEX_S),
+    W,
+    H,
+    face,
+    shade,
+    rib,
+    faceBox,
+    faceCount: geo.faceCount,
+    text: {
+      x0: Math.round((ta.x0 - x0) * TEX_S),
+      x1: Math.round((ta.x1 - x0) * TEX_S),
+      ty0: Math.round((yTop - ta.y1) * TEX_S),
+      ty1: Math.round((yTop - ta.y0) * TEX_S),
+    },
+    baseTy: Math.round(yTop * TEX_S),
+    burner: { tx: Math.round(W / 2), ty: Math.round((yTop - geo.burnerY) * TEX_S) },
   };
   cache.set(id, g);
   return g;
 }
 
-/** 텍스처 1단위 = 픽셀 수 */
-export const TEX_S = 92;
-export { SECT_N, PROF_N };
-
-/** 면 번호 */
-export const faceId = (g, u, v) => g.bandOf(v) * g.n + Math.min(g.n - 1, Math.floor((((u % 1) + 1) % 1) * g.n));
-
-/** 면 이름 (안내용) */
-export function faceLabel(g, f) {
-  const b = Math.floor(f / g.n);
-  return g.bands.length > 1 ? g.bands[b].name : '옆면';
+/** 모든 모양 중 가장 큰 텍스처 크기 (화면 배치용) */
+export function maxTexSize() {
+  let w = 0;
+  let h = 0;
+  for (const s of SHAPES) {
+    const g = geometry(s.id);
+    w = Math.max(w, g.W);
+    h = Math.max(h, g.H);
+  }
+  return { w, h };
 }

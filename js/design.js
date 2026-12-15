@@ -1,7 +1,8 @@
 // 풍등 디자인 데이터 (저장·공유되는 모양). 좌표는 텍스처 비율(0~1)이라 해상도와 상관없다.
 //  shape: 모양 id
 //  papers: 면별 한지 색 번호(HANJI) 또는 -1(안 붙임)
-//  motifs: [{ id, k, x, y, s, r, c, st }]  x=둘레(0~1) y=위→아래(0~1) s=크기(텍스처 높이 비율) r=회전(도) c=색 st='stamp'|'paper'
+//  motifs: [{ id, k, x, y, z, r, c }]  앞면 텍스처 비율 위치 x(왼→오) y(위→아래), z=32칸 그림을 몇 배로(1~4), r=회전(도), c=색
+//  (뒷면은 앞면과 대칭이라 저장하지 않는다)
 //  text: { t, on, c, size, x, y, dir }  dir='h'|'v', size=0작게 1보통 2크게
 
 import { DEFAULT_SHAPE, geometry, SHAPE_BY_ID } from './shapes.js';
@@ -12,12 +13,13 @@ export const LIMITS = { PHRASE: 24, MOTIFS: 40 };
 
 export function newDesign(shape = DEFAULT_SHAPE) {
   const g = geometry(shape);
+  const tb = g.text;
   return {
-    v: 1,
+    v: 2,
     shape,
     papers: new Array(g.faceCount).fill(-1),
     motifs: [],
-    text: { t: '', on: true, c: 4, size: 1, x: 0, y: 0.42, dir: 'h' },
+    text: { t: '', on: true, c: 4, size: 1, x: (tb.x0 + tb.x1) / 2 / g.W, y: (tb.ty0 + tb.ty1) / 2 / g.H, dir: 'h' },
   };
 }
 
@@ -28,7 +30,8 @@ export function changeShape(d, shape) {
   const old = d.papers;
   const allSame = old.length && old.every((p) => p === old[0]);
   const papers = new Array(g.faceCount).fill(-1).map((_, i) => (allSame ? old[0] : old[i % old.length] ?? -1));
-  return { ...d, shape, papers };
+  const tb = g.text;
+  return { ...d, shape, papers, text: { ...d.text, x: (tb.x0 + tb.x1) / 2 / g.W, y: (tb.ty0 + tb.ty1) / 2 / g.H } };
 }
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -44,22 +47,28 @@ export function sanitizeDesign(raw) {
     const p = Array.isArray(r.papers) ? r.papers[i] : -1;
     return Number.isInteger(p) && p >= 0 && p < HANJI.length ? p : -1;
   });
+  const old = r.v !== 2; // 예전(돌려 보던 입체) 풍등: 둘레 위치를 앞면 쪽으로 옮긴다
   const motifs = (Array.isArray(r.motifs) ? r.motifs : [])
     .filter((m) => m && MOTIFS[m.k])
     .slice(0, LIMITS.MOTIFS)
-    .map((m, i) => ({
-      id: typeof m.id === 'string' ? m.id.slice(0, 12) : `m${i}`,
-      k: m.k,
-      x: ((num(m.x) % 1) + 1) % 1,
-      y: clamp(num(m.y, 0.5), 0, 1),
-      s: clamp(num(m.s, 0.2), 0.04, 0.9),
-      r: Math.round(num(m.r)) % 360,
-      c: Number.isInteger(m.c) && m.c >= 0 && m.c < INK.length ? m.c : 0,
-      st: m.st === 'paper' ? 'paper' : 'stamp',
-    }));
+    .map((m, i) => {
+      const band = !!MOTIFS[m.k].band;
+      const zMax = band ? 3 : 4;
+      const z = Number.isInteger(m.z) ? m.z : Math.round((num(m.s, 0.3) * 210) / (band ? 10 : 32));
+      return {
+        id: typeof m.id === 'string' ? m.id.slice(0, 12) : `m${i}`,
+        k: m.k,
+        x: old ? clamp(0.5 + (((num(m.x) + 0.25) % 1) - 0.5) * 0.9, 0.1, 0.9) : clamp(num(m.x, 0.5), 0, 1),
+        y: clamp(num(m.y, 0.5), 0, 1),
+        z: clamp(z, 1, zMax),
+        r: Math.round(num(m.r)) % 360,
+        c: Number.isInteger(m.c) && m.c >= 0 && m.c < INK.length ? m.c : 0,
+      };
+    });
   const t = r.text && typeof r.text === 'object' ? r.text : {};
+  const tb = g.text;
   return {
-    v: 1,
+    v: 2,
     shape,
     papers,
     motifs,
@@ -68,8 +77,8 @@ export function sanitizeDesign(raw) {
       on: t.on !== false,
       c: Number.isInteger(t.c) && t.c >= 0 && t.c < INK.length ? t.c : 4,
       size: [0, 1, 2].includes(t.size) ? t.size : 1,
-      x: ((num(t.x) % 1) + 1) % 1,
-      y: clamp(num(t.y, 0.42), 0.05, 0.95),
+      x: old ? (tb.x0 + tb.x1) / 2 / g.W : clamp(num(t.x, 0.5), 0.05, 0.95),
+      y: old ? (tb.ty0 + tb.ty1) / 2 / g.H : clamp(num(t.y, 0.5), 0.05, 0.95),
       dir: t.dir === 'v' ? 'v' : 'h',
     },
   };

@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { newDesign, sanitizeDesign, changeShape, LIMITS } from '../js/design.js';
 import { SHAPES, geometry } from '../js/shapes.js';
 
-test('6가지 모양 모두 면 수·텍스처 크기가 정해진다', () => {
+test('7가지 모양 모두 면 수·텍스처 크기가 정해진다', () => {
   for (const s of SHAPES) {
     const g = geometry(s.id);
     assert.ok(g.faceCount >= 4, s.id);
-    assert.ok(g.texW > 50 && g.texH > 50, s.id);
+    assert.ok(g.W > 50 && g.H > 50, s.id);
     assert.equal(newDesign(s.id).papers.length, g.faceCount);
   }
 });
@@ -27,7 +27,7 @@ test('밖에서 온 값은 길이·범위를 정리한다', () => {
   assert.equal(d.shape, 'wish');
   assert.ok(d.papers.every((p) => p === -1 || (p >= 0 && p < 12)));
   assert.equal(d.motifs.length, 1);
-  assert.ok(d.motifs[0].x >= 0 && d.motifs[0].x < 1 && d.motifs[0].y <= 1 && d.motifs[0].s <= 0.9);
+  assert.ok(d.motifs[0].x >= 0 && d.motifs[0].x < 1 && d.motifs[0].y <= 1 && d.motifs[0].z >= 1 && d.motifs[0].z <= 4);
   assert.equal(d.text.t.length, LIMITS.PHRASE);
   assert.equal(d.wish, undefined);
 });
@@ -46,4 +46,14 @@ test('마을 12지 동물이 문양 목록에 모두 있다', async () => {
   assert.equal(animals.length, 12);
   for (const k of animals) assert.ok(MOTIFS[k]?.sprite, k);
   for (const k of ['magpie', 'crane', 'butterfly']) assert.equal(MOTIFS[k], undefined);
+});
+
+test('모든 모양: 면마다 텍셀이 있고 꽃·동물 모양이 있다', () => {
+  assert.ok(SHAPES.some((s) => s.id === 'animal') && SHAPES.some((s) => s.id === 'flower'));
+  for (const s of SHAPES) {
+    const g = geometry(s.id);
+    const cnt = new Array(g.faceCount).fill(0);
+    for (const f of g.face) if (f >= 0) cnt[f]++;
+    assert.ok(cnt.every((c) => c > 100), `${s.id} ${cnt}`);
+  }
 });
