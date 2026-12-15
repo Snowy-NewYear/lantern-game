@@ -84,12 +84,13 @@ export const SHAPES = [
     id: 'roof',
     name: '기와등',
     desc: '한옥 지붕 육각등',
-    kind: 'sym',
-    profile: [[1, 0, 'sharp'], [1, 1.32, 'sharp'], [1.22, 1.34, 'sharp'], [0.8, 1.74], [0.36, 2.06, 'sharp']],
+    kind: 'roof',
+    // 몸통(육각 벽) + 그 위를 덮는 기와지붕 (처마가 넓게 나오고 끝이 살짝 들린다)
+    profile: [[1, 0, 'sharp'], [1, 1.3, 'sharp']],
     meridians: [-90, -30, 30, 90],
     faceted: true,
-    rings: [0, 0.66, 1.32, 2.06],
-    lid: true,
+    rings: [0, 0.65, 1.3],
+    lid: false,
   },
   {
     id: 'diamond',
@@ -230,7 +231,9 @@ function symGeometry(sh) {
       const su = arcU(Math.max(-1, Math.min(1, x / (rY * silK))), rY);
       return { face: band * cols + col, shade, su, sv: Sat(Y) + Math.max(0, -y) };
     },
-    backRings: [bottom, ...inner, top],
+    backRings: sh.lid ? [bottom, ...inner, top] : [bottom, ...inner],
+    noDecor: sh.lid ? [lidFace] : [],
+    helpers: { depth, pts, arcU, silK, mer, cols, lightA },
     burnerY: 0.05,
     textArea() {
       const ys = [0, ...inner.map((g) => g.y), yTop];
@@ -248,6 +251,64 @@ function symGeometry(sh) {
       const rMid = Math.min(Rat(y0 + 0.05), Rat(y1 - 0.05), Rat((y0 + y1) / 2)) * silK;
       return { x0: -rMid * 0.86, x1: rMid * 0.86, y0: y0 + 0.08, y1: y1 - 0.04 };
     },
+  };
+}
+
+// ───────────────────────── 기와등 (몸통 + 지붕) ─────────────────────────
+
+function roofGeometry(sh) {
+  const wall = symGeometry(sh);
+  const { depth, pts, arcU, silK, mer, cols, lightA } = wall.helpers;
+  const RE = 1.3; // 처마 반지름
+  const APEX = 2.16; // 용마루 높이
+  const h0 = (xn) => 1.28 + 0.15 * xn ** 4; // 처마 끝이 양옆으로 들린다
+  const ht = (t, xn) => h0(xn) + (APEX - h0(xn)) * Math.pow(t, 1.7); // 처마 쪽은 완만, 위로 갈수록 가파르게
+  const rt = (t) => RE * (1 - t);
+  const F = (t, x) => {
+    const r = rt(t);
+    const xn = Math.max(-1, Math.min(1, x / (r * silK)));
+    return ht(t, xn) - ELL * r * depth(xn);
+  };
+  const FASCIA = 0.05; // 처마 두께
+  const roofFace0 = wall.faceCount;
+  return {
+    yMin: wall.yMin,
+    yMax: APEX + 0.03,
+    xMax: RE * silK + 0.04,
+    faceCount: wall.faceCount + cols,
+    at(x, y) {
+      const tmax = 1 - Math.abs(x) / (RE * silK) - 1e-4;
+      if (tmax > 0) {
+        const f0 = F(0, x);
+        if (y >= f0 - FASCIA && y <= F(tmax, x)) {
+          let t = 0;
+          let fascia = y < f0;
+          if (!fascia) {
+            let lo = 0;
+            let hi = tmax;
+            for (let k = 0; k < 20; k++) {
+              const m = (lo + hi) / 2;
+              if (F(m, x) < y) lo = m;
+              else hi = m;
+            }
+            t = (lo + hi) / 2;
+          }
+          const r = rt(t);
+          const xn = Math.max(-1, Math.min(1, x / (r * silK)));
+          let col = 0;
+          for (let k = 1; k < pts.length - 1; k++) if (xn > pts[k][0]) col = k;
+          const a = (mer[col] + mer[col + 1]) / 2;
+          let shade = 0.82 + 0.3 * Math.cos(a - lightA) + 0.12 * (1 - t);
+          if (fascia) shade *= 0.62;
+          return { face: roofFace0 + col, shade, su: arcU(xn, r), sv: -(1 - t) * 1.2 - (fascia ? 0 : 0) };
+        }
+      }
+      return wall.at(x, y);
+    },
+    backRings: wall.backRings,
+    noDecor: [],
+    burnerY: wall.burnerY,
+    textArea: wall.textArea,
   };
 }
 
@@ -411,7 +472,7 @@ const cache = new Map();
 export function geometry(id) {
   if (cache.has(id)) return cache.get(id);
   const sh = SHAPE_BY_ID[id] ?? SHAPE_BY_ID[DEFAULT_SHAPE];
-  const geo = sh.kind === 'sym' ? symGeometry(sh) : sh.kind === 'flower' ? flowerGeometry() : animalGeometry();
+  const geo = sh.kind === 'sym' ? symGeometry(sh) : sh.kind === 'roof' ? roofGeometry(sh) : sh.kind === 'flower' ? flowerGeometry() : animalGeometry();
   const W = Math.ceil(geo.xMax * 2 * TEX_S) + 6;
   const H = Math.ceil((geo.yMax - geo.yMin) * TEX_S) + 6;
   const x0 = -W / 2 / TEX_S;
@@ -505,6 +566,7 @@ export function geometry(id) {
     rib,
     faceBox,
     faceCount: geo.faceCount,
+    noDecor: new Set(geo.noDecor || []),
     text: {
       x0: Math.round((ta.x0 - x0) * TEX_S),
       x1: Math.round((ta.x1 - x0) * TEX_S),

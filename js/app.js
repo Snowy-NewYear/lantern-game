@@ -673,7 +673,7 @@ function sizeSlider(m, band) {
   r.addEventListener('pointerdown', snapshot);
   r.addEventListener('keydown', snapshot, { once: true });
   r.addEventListener('input', () => commit((d) => (d.motifs.find((x) => x.id === m.id).z = Math.max(1, Math.min(max, +r.value))), { snap: false }));
-  return el('span', { class: 'row grow', style: { gap: '3px', minWidth: '70px' } }, el('span', { class: 'label' }, `크기 ×${m.z}`), r);
+  return el('span', { class: 'row grow', style: { gap: '3px', minWidth: '70px' } }, el('span', { class: 'label' }, '크기'), r);
 }
 
 function duplicateMotif(m) {
@@ -710,7 +710,8 @@ function placeMotif(k, btn) {
     u = su;
     v = (top + span * sv) / g.H;
     // 풍등 밖이면 가운데 쪽으로 당긴다
-    for (let k2 = 0; k2 < 8 && g.face[Math.round(v * g.H) * g.W + Math.round(u * g.W)] < 0; k2++) (u += (0.5 - u) * 0.35), (v += ((top + span * 0.5) / g.H - v) * 0.35);
+    const bad = (uu, vv) => { const f = g.face[Math.round(vv * g.H) * g.W + Math.round(uu * g.W)]; return f < 0 || g.noDecor.has(f); };
+    for (let k2 = 0; k2 < 8 && bad(u, v); k2++) (u += (0.5 - u) * 0.35), (v += ((top + span * 0.5) / g.H - v) * 0.35);
   }
   const m = { id: uid(), k, x: u, y: Math.max(0.04, Math.min(0.96, v)), z: aspect(k).h < 0.6 && !band ? 2 : 1, r: 0, c: MOTIFS[k].ink };
   const target = view.projectUV(u, m.y);

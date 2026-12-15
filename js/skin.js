@@ -305,7 +305,7 @@ export class Skin {
       const sp = bandSprite(m.k, rgb, Wb);
       const half = (sp.h * z) / 2;
       for (let i = 0; i < W * H; i++) {
-        if (g.face[i] < 0) continue;
+        if (g.face[i] < 0 || g.noDecor.has(g.face[i])) continue;
         const dv = g.sv[i] - c.sv;
         if (dv < -half || dv >= half) continue;
         const py = Math.floor(dv / z + sp.h / 2);
@@ -321,7 +321,7 @@ export class Skin {
       for (let y = Math.max(0, cy - ry); y < Math.min(H, cy + ry); y++)
         for (let x = Math.max(0, cx - rx); x < Math.min(W, cx + rx); x++) {
           const i = y * W + x;
-          if (g.face[i] < 0) continue;
+          if (g.face[i] < 0 || g.noDecor.has(g.face[i])) continue; // 위에서 본 뚜껑에는 붙이지 않는다
           const px = Math.floor((g.su[i] - c.su) / z + sp.cx);
           const py = Math.floor((g.sv[i] - c.sv) / z + sp.cy);
           if (px < 0 || py < 0 || px >= sp.w || py >= sp.h) continue;
@@ -348,6 +348,7 @@ export class Skin {
         const yy = oy + y;
         const xx = ox + x;
         if (yy < 0 || yy >= H || xx < 0 || xx >= W) continue;
+        if (g.noDecor.has(g.face[yy * W + xx])) continue;
         const o = (yy * W + xx) * 4;
         T[o] = cr;
         T[o + 1] = cg;
@@ -370,7 +371,7 @@ export function surfaceAt(g, fx, fy) {
         const y = y0 + dy;
         if (x < 0 || y < 0 || x >= W || y >= g.H) continue;
         const i = y * W + x;
-        if (g.face[i] >= 0) return { su: g.su[i] - dx, sv: g.sv[i] - dy };
+        if (g.face[i] >= 0 && !g.noDecor.has(g.face[i])) return { su: g.su[i] - dx, sv: g.sv[i] - dy };
       }
   return { su: fx, sv: fy };
 }
