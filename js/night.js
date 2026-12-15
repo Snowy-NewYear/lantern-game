@@ -107,7 +107,7 @@ export class FlyScene {
     const r = rng(77);
     this.bgLanterns = this.others.slice(0, 14).map((o, i) => {
       const depth = 0.4 + r() * 0.5;
-      const K = this.hi ? 2 : 1;
+      const K = this.hi ? Math.max(1, Math.round(this.hi.width / this.c.width)) : 1;
       return { spr: lanternSprite(o.design, { S: Math.round((6 + depth * 6) * K), light: 1, angle: r() * 6, pad: 6 * K }), x: r() * W, y: this.worldH - H * (1.05 + r() * 1.1), depth, p: r() * 6, v: 0.6 + r() };
     });
     this.lx = W / 2;
@@ -216,7 +216,7 @@ export class FlyScene {
     }
     drawSnow(g, this.flakes, W, H, t);
     // 내 풍등 (겹 캔버스에 두 배 해상도로)
-    const K = this.hi ? 2 : 1;
+    const K = this.hi ? Math.max(1, Math.round(this.hi.width / this.c.width)) : 1;
     const hg = this.hi ? this.hi.getContext('2d') : g;
     if (this.hi) hg.clearRect(0, 0, this.hi.width, this.hi.height);
     // 먼저 날아오른 풍등 (두 배 해상도)
@@ -364,39 +364,39 @@ export class SkyScene {
     this.watchers = list.sort((a, b) => (a.back === b.back ? a.y - b.y : a.back ? -1 : 1));
   }
 
-  /** recs: [{ key, design, mine }] — 넓은 하늘에 칸을 나눠 겹치지 않게 놓는다. 내 풍등은 가운데부터 */
+  /** recs: [{ key, design, mine }] — 넓은 하늘 전체에 무작위로 흩어 놓는다 (서로 너무 붙지 않게) */
   setItems(recs) {
-    const { WW, H, W } = this;
+    const { WW, H } = this;
     const areaH = Math.max(40, H - this.top - this.bottom);
-    // 화면 한 칸에 4×3 = 12자리씩 (풍등이 더 많으면 칸을 더 잘게)
     const n = Math.max(1, recs.length);
-    let cols = SKY_SPAN * 4;
-    let rows = 3;
-    while (cols * rows < n) {
-      if (cols / SKY_SPAN <= rows * 1.3) cols += SKY_SPAN;
-      else rows++;
-    }
-    const cw = WW / cols;
-    const ch = areaH / rows;
-    const cell = Math.min(cw, ch);
-    // 가운데 칸부터 바깥으로 채운다 → 내 풍등이 처음 보이는 화면에
-    const slots = [];
-    for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) slots.push({ cx, cy, d: Math.abs((cx + 0.5) * cw - WW / 2) + cy * 4 });
-    const rnd = rng(9);
-    slots.sort((a, b) => a.d - b.d + (rnd() - 0.5) * cw * 0.8);
-    void W;
-    this.items = recs.map((rec, i) => {
+    // 풍등이 많을수록 조금씩 작게, 최소 간격도 그만큼 좁게
+    const per = Math.sqrt((WW * areaH) / Math.max(n, 18));
+    const S = Math.max(6, Math.min(13, per * 0.2));
+    const minD = per * 0.78;
+    const placed = [];
+    const rnd = rng(hashStr(recs.map((r) => r.key).join('|')) + 3);
+    this.items = recs.map((rec) => {
       const r = rng(hashStr(rec.key));
-      const { cx, cy } = slots[i % slots.length];
-      const shift = cy % 2 ? cw * 0.25 : 0;
+      let best = null;
+      let bestD = -1;
+      // 여러 자리를 뽑아 보고 이웃과 가장 먼 곳 (충분히 멀면 바로)
+      for (let k = 0; k < 24; k++) {
+        const x = S + rnd() * (WW - S * 2);
+        const y = this.top + S * 0.6 + rnd() * Math.max(1, areaH - S * 1.6);
+        let d = Infinity;
+        for (const q of placed) d = Math.min(d, Math.hypot(q.x - x, (q.y - y) * 1.3));
+        if (d > bestD) (bestD = d), (best = { x, y });
+        if (d >= minD) break;
+      }
+      placed.push(best);
       return {
         rec,
         key: rec.key,
-        x: (cx + 0.5) * cw + shift + (r() - 0.5) * cw * 0.25,
-        y: this.top + (cy + 0.5) * ch + (r() - 0.5) * ch * 0.2,
-        depth: 0.75 + r() * 0.25,
+        x: best.x,
+        y: best.y,
+        depth: 0.8 + r() * 0.2,
         p: r() * 6,
-        S: Math.max(6, Math.min(19, cell * 0.3)),
+        S,
         spr: null,
       };
     });
@@ -405,7 +405,7 @@ export class SkyScene {
 
   bake(budgetMs = 12) {
     const t0 = performance.now();
-    const K = this.hi ? 2 : 1;
+    const K = this.hi ? Math.max(1, Math.round(this.hi.width / this.c.width)) : 1;
     while (this.queue?.length && performance.now() - t0 < budgetMs) {
       const it = this.queue.shift();
       const S = Math.round(it.S * it.depth * K);
@@ -443,7 +443,7 @@ export class SkyScene {
     }
     g.restore();
     drawSnow(g, this.flakes, W, H, t);
-    const K = this.hi ? 2 : 1;
+    const K = this.hi ? Math.max(1, Math.round(this.hi.width / this.c.width)) : 1;
     const hg = this.hi ? this.hi.getContext('2d') : g;
     if (this.hi) hg.clearRect(0, 0, this.hi.width, this.hi.height);
     for (const it of this.items) {
@@ -475,7 +475,7 @@ export class SkyScene {
 
   /** 화면 좌표(ax, ay) → 그 자리의 풍등 */
   hit(ax, ay) {
-    const K = this.hi ? 2 : 1;
+    const K = this.hi ? Math.max(1, Math.round(this.hi.width / this.c.width)) : 1;
     const wx = ax + this.camX;
     let best = null;
     for (const it of this.items) {

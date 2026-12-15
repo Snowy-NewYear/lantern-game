@@ -173,8 +173,9 @@ function layout() {
   bgC.width = Math.ceil(vw / P);
   bgC.height = Math.ceil(vh / P);
   Object.assign(bgC.style, { width: `${bgC.width * P}px`, height: `${bgC.height * P}px` });
-  hiC.width = bgC.width * 2;
-  hiC.height = bgC.height * 2;
+  // 풍등을 그리는 위 캔버스는 화면 픽셀 그대로 (날리기·밤하늘 풍등을 또렷하게)
+  hiC.width = bgC.width * P;
+  hiC.height = bgC.height * P;
   Object.assign(hiC.style, { width: `${bgC.width * P}px`, height: `${bgC.height * P}px` });
   placeStage();
   bgStatic = null;
