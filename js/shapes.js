@@ -343,7 +343,7 @@ function lotusGeometry() {
   ].map(([azd, L, W]) => {
     const t = azd * D;
     // 아래 가운데는 아래로, 옆은 바깥으로 비스듬히 아래
-    const ang = Math.PI + t * 1.12;
+    const ang = Math.PI - t * 1.12;
     return { bx: 0.18 * Math.sin(t), by: 0.42, ax: Math.sin(ang), ay: azd === 0 ? -1 : Math.cos(ang) * 0.3 + 0.05, L, W, az: t };
   });
   for (const l of leaves) {
@@ -365,7 +365,7 @@ function lotusGeometry() {
     yMin: 0.05,
     yMax: 1.62,
     xMax: 1.36,
-    faceCount: petals.length + leaves.length + 1,
+    faceCount: petals.length + leaves.length,
     at(x, y) {
       const su = 1.2 * Math.asin(Math.max(-1, Math.min(1, x / 1.2)));
       const sv = 1.64 - y;
@@ -385,7 +385,7 @@ function lotusGeometry() {
       // 봉오리 몸통 (꽃잎 틈을 메운다)
       const ex = x / 0.94;
       const ey = (y - 0.86) / 0.6;
-      if (ex * ex + ey * ey <= 1 && y > 0.4) return { face: petals.length + leaves.length, shade: 0.64 + 0.14 * Math.sqrt(Math.max(0, 1 - ex * ex)), su, sv };
+      if (ex * ex + ey * ey <= 1 && y > 0.4) return { face: petals.length - 2, /* 틈은 맨 위 가운데 꽃잎과 한 장 */ shade: 0.64 + 0.14 * Math.sqrt(Math.max(0, 1 - ex * ex)), su, sv };
       return null;
     },
     backRings: [],
