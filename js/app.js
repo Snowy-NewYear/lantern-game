@@ -446,11 +446,7 @@ const shapeThumbs = {};
 function trayShape() {
   const grid = el('div', { class: 'shapes' });
   for (const sh of SHAPES) {
-    if (!shapeThumbs[sh.id]) {
-      const d = newDesign(sh.id);
-      d.papers = d.papers.map(() => 0);
-      shapeThumbs[sh.id] = lanternSprite(d, { S: 19, light: 0 });
-    }
+    if (!shapeThumbs[sh.id]) shapeThumbs[sh.id] = lanternSprite(newDesign(sh.id), { S: 19, light: 0, mode: 'frame' });
     const cv = el('canvas');
     const src = shapeThumbs[sh.id];
     cv.width = 48;
@@ -466,7 +462,7 @@ function trayShape() {
     };
     grid.append(b);
   }
-  tray.replaceChildren(el('div', { class: 'tray-inner' }, grid, el('div', { class: 'row' }, prevBtn('start'), el('span', { class: 'label grow', style: { textAlign: 'center' } }, geometry(S.design.shape).shape.desc), nextBtn('다음', () => go('paper')))));
+  tray.replaceChildren(el('div', { class: 'tray-inner' }, grid, el('div', { class: 'row nav-row' }, prevBtn('start'), el('span', { class: 'label grow', style: { textAlign: 'center' } }, geometry(S.design.shape).shape.desc), nextBtn('다음', () => go('paper')))));
 }
 function popLantern() {
   const c = view.canvas;
@@ -538,7 +534,7 @@ function trayPaper() {
   const left = S.design.papers.filter((p) => p < 0).length;
   const nav = el(
     'div',
-    { class: 'row' },
+    { class: 'row nav-row' },
     prevBtn('shape'),
     el('span', { class: 'label grow', style: { textAlign: 'center', fontWeight: 500 } }, left ? `남은 면 ${left}개 · 끌어서 한 번에` : '다 붙였어요! 뒷면도 똑같이'),
     nextBtn('다음', () => readyToFinish() && go('decor')),
@@ -661,12 +657,10 @@ function trayDecor() {
         { class: 'row' },
         el('button', { class: 'mini', 'aria-label': '실행 취소', on: { click: undo } }, '↶ 취소'),
         el('button', { class: 'mini', on: { click: () => S.design.motifs.length && (commit((d) => (d.motifs = [])), sfx.paper(), trayDecor()) } }, '전체 초기화'),
-        el('span', { class: 'grow' }),
-        prevBtn('paper'),
-        nextBtn('다음', () => go('wish')),
       ),
     );
   }
+  inner.append(el('div', { class: 'row nav-row' }, prevBtn('paper'), el('span', { class: 'label grow', style: { textAlign: 'center' } }, m ? '문양을 끌어서 옮겨요' : '도장을 눌러 찍어요'), nextBtn('다음', () => go('wish'))));
   tray.replaceChildren(inner);
   view.selIdx = m ? S.design.motifs.indexOf(m) : -1;
   view.dirty = true;

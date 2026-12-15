@@ -1318,3 +1318,64 @@ body {
   color: #fff;
   background: var(--indigo-soft);
 }
+
+/* ───── 테두리 통일: 크림 테두리 + 둥근 모서리 (검은 테두리 없음) ───── */
+.ink {
+  border: 2px solid #fff;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--cream-deep), 0 2px 0 var(--cream-deep);
+}
+.ink.on {
+  outline: 3px solid var(--indigo-soft);
+  outline-offset: 1px;
+}
+.letter,
+.sheet .letter {
+  border: 2px solid var(--tan-deep);
+  border-radius: 16px;
+}
+.letter::before {
+  border-color: var(--cream-deep);
+  border-radius: 12px;
+}
+.ltabs {
+  border-bottom-color: var(--cream-deep);
+}
+.chip,
+.seg button {
+  border: 2px solid var(--cream-deep);
+  border-radius: 10px;
+}
+.seg button.on {
+  color: #fff;
+  background: var(--indigo-soft);
+  border-color: var(--indigo);
+}
+.write {
+  border-bottom: 2px solid var(--cream-deep);
+}
+.write:focus {
+  border-bottom-color: var(--indigo-soft);
+}
+.box-item {
+  border-color: rgba(233, 201, 154, 0.55);
+}
+.toast {
+  border-color: var(--tan-deep);
+}
+
+/* ───── [이전] [다음]이 늘 같은 자리: 단계 화면의 쟁반 높이를 고정하고 마지막 줄을 바닥에 ───── */
+#app[data-screen='shape'] .tray-inner,
+#app[data-screen='paper'] .tray-inner,
+#app[data-screen='decor'] .tray-inner {
+  height: 232px;
+}
+.tray-inner > .nav-row {
+  margin-top: auto;
+}
+#app[data-screen='shape'] .tray-inner .shapes {
+  margin-top: 18px;
+}
+.panel-foot {
+  padding-bottom: calc(12px + var(--safe-b));
+}

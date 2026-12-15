@@ -135,6 +135,13 @@ function symGeometry(sh) {
     const i = idx(y);
     return (R[Math.min(N, i + 3)] - R[Math.max(0, i - 3)]) / ((6 * yTop) / N);
   };
+  // 꼭대기에서 아래로 잰 옆선 길이 (표면 세로 좌표)
+  const Sarr = new Float32Array(N + 1);
+  for (let i = N - 1; i >= 0; i--) {
+    const dy = yTop / N;
+    Sarr[i] = Sarr[i + 1] + Math.hypot(dy, R[i + 1] - R[i]);
+  }
+  const Sat = (y) => Sarr[idx(y)];
   const mer = sh.meridians.map((d) => d * D2R);
   const silK = Math.max(...mer.map((a) => Math.abs(Math.sin(a))));
   const maxR = Math.max(...R);
@@ -149,6 +156,30 @@ function symGeometry(sh) {
       if (xn <= x1) return d0 + ((d1 - d0) * (xn - x0)) / (x1 - x0 || 1);
     }
     return pts[pts.length - 1][1];
+  };
+  // 단면 둘레를 따라 잰 가로 좌표 (가운데 0): 각진 등은 다각형 변을 따라 잰다
+  const chord = mer.slice(0, -1).map((a, k) => 2 * Math.sin((mer[k + 1] - a) / 2));
+  const mid0 = (() => {
+    // x=0 이 있는 변까지의 길이
+    let acc = 0;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [x0] = pts[k];
+      const [x1] = pts[k + 1];
+      if (0 <= x1) return acc + chord[k] * ((0 - x0) / (x1 - x0 || 1));
+      acc += chord[k];
+    }
+    return acc;
+  })();
+  const arcU = (xn, r) => {
+    if (!sh.faceted) return r * Math.asin(Math.max(-1, Math.min(1, xn * silK)));
+    let acc = 0;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [x0] = pts[k];
+      const [x1] = pts[k + 1];
+      if (xn <= x1 || k === pts.length - 2) return r * (acc + chord[k] * Math.max(0, Math.min(1, (xn - x0) / (x1 - x0 || 1))) - mid0);
+      acc += chord[k];
+    }
+    return 0;
   };
   const ring = (y) => ({ y, r: Rat(y) * silK, e: ELL * Rat(y) });
   const arc = (g, x) => (g.r > 0.001 ? g.e * depth(Math.max(-1, Math.min(1, x / g.r))) : 0);
@@ -170,7 +201,7 @@ function symGeometry(sh) {
       if (sh.lid && top.r > 0.01) {
         if (Math.abs(x) <= top.r) {
           const a = arc(top, x);
-          if (y > yTop - a && y <= yTop + a) return { face: lidFace, shade: 1.1 };
+          if (y > yTop - a && y <= yTop + a) return { face: lidFace, shade: 1.1, su: x, sv: -(y - (yTop - a)) / ELL };
           if (y > yTop + a) return null;
         } else if (y > yTop) return null;
       } else if (y > yTop) return null;
@@ -188,7 +219,16 @@ function symGeometry(sh) {
       for (const g of inner) if (y > g.y - arc(g, x)) band++;
       const a = sh.faceted ? (mer[col] + mer[col + 1]) / 2 : Math.asin(Math.max(-1, Math.min(1, xn * silK)));
       const shade = 0.68 + 0.38 * Math.cos(a - lightA) - Math.max(-0.14, Math.min(0.14, slopeAt(yy) * 0.16));
-      return { face: band * cols + col, shade };
+      // 이 점의 진짜(입체) 높이: 앞쪽이 아래로 휘어 보이는 만큼 되돌린다
+      let Y = yy;
+      for (let it = 0; it < 4; it++) {
+        const rY = Rat(Y);
+        if (rY <= 0.001) break;
+        Y = Math.max(0, Math.min(yTop, y + ELL * rY * depth(Math.max(-1, Math.min(1, x / (rY * silK))))));
+      }
+      const rY = Math.max(0.001, Rat(Y));
+      const su = arcU(Math.max(-1, Math.min(1, x / (rY * silK))), rY);
+      return { face: band * cols + col, shade, su, sv: Sat(Y) + Math.max(0, -y) };
     },
     backRings: [bottom, ...inner, top],
     burnerY: 0.05,
@@ -211,56 +251,102 @@ function symGeometry(sh) {
   };
 }
 
-// ───────────────────────── 세워진 꽃 (앞에서 본 꽃잎 5장) ─────────────────────────
+// ───────────────────────── 세워진 꽃 (입체: 앞 꽃잎 5 · 뒤 꽃잎 5 · 꽃술 · 꽃받침) ─────────────────────────
+// 앞을 보고 선 꽃을 입체로 만들고, 그림은 앞에서 본 2D 처럼 그린다.
 
 function flowerGeometry() {
-  const C = { x: 0, y: 1.12 };
-  const petals = Array.from({ length: 5 }, (_, k) => {
-    const a = Math.PI / 2 + (k * 2 * Math.PI) / 5;
-    return { a, cx: C.x + Math.cos(a) * 0.58, cy: C.y + Math.sin(a) * 0.58 };
-  });
+  const C = { x: 0, y: 1.2 };
+  const RD = 1.3; // 꽃 전체가 앞으로 볼록한 정도 (표면 좌표용 반지름)
+  const mkPetals = (n, off, dist, rx, ry) =>
+    Array.from({ length: n }, (_, k) => {
+      const a = Math.PI / 2 + off + (k * 2 * Math.PI) / n;
+      return { a, cx: C.x + Math.cos(a) * dist, cy: C.y + Math.sin(a) * dist, rx, ry };
+    });
+  const front = mkPetals(5, 0, 0.5, 0.56, 0.42);
+  const back = mkPetals(5, Math.PI / 5, 0.62, 0.52, 0.34);
   const local = (p, x, y) => {
     const dx = x - p.cx;
     const dy = y - p.cy;
     return [dx * Math.cos(p.a) + dy * Math.sin(p.a), -dx * Math.sin(p.a) + dy * Math.cos(p.a)];
   };
-  // 꽃잎: 바깥쪽이 둥글고 살짝 오목한(하트처럼) 끝
-  const inPetal = (p, x, y) => {
+  // 꽃잎 모양: 안쪽은 좁고 바깥은 둥글게, 끝이 살짝 파인 하트
+  const petalVal = (p, x, y) => {
     const [u, v] = local(p, x, y);
-    const rx = 0.6;
-    const ry = 0.48 * (1 - Math.max(0, -u) * 0.35);
-    if ((u * u) / (rx * rx) + (v * v) / (ry * ry) > 1) return false;
-    return !(u > 0.44 && Math.abs(v) < 0.07 + (u - 0.44) * 0.2 && u > 0.5);
+    const ry = p.ry * (1 - Math.max(0, -u / p.rx) * 0.45);
+    let e = (u * u) / (p.rx * p.rx) + (v * v) / (ry * ry);
+    if (u > p.rx * 0.78 && Math.abs(v) < p.ry * 0.12) e += 0.5;
+    return { e, u, v, ry };
   };
-  const RC = 0.34;
+  const RC = 0.27;
+  const lightX = -0.55;
+  const lightY = 0.6;
   return {
-    yMin: 0.02,
-    yMax: 2.28,
-    xMax: 1.2,
-    faceCount: 6,
+    yMin: -0.02,
+    yMax: 2.4,
+    xMax: 1.24,
+    faceCount: 12,
     at(x, y) {
       const dx = x - C.x;
       const dy = y - C.y;
       const r = Math.hypot(dx, dy);
-      if (r <= RC) return { face: 5, shade: 1.08 - (r / RC) * 0.12 + (-dx + dy) * 0.25 };
-      let best = -1;
-      let bd = 1e9;
-      petals.forEach((p, k) => {
-        if (!inPetal(p, x, y)) return;
-        const d = Math.hypot(x - p.cx, y - p.cy);
-        if (d < bd) (bd = d), (best = k);
+      // 표면 좌표: 앞으로 볼록한 둥근 판 (가장자리로 갈수록 좁아 보인다)
+      const su = RD * Math.asin(Math.max(-1, Math.min(1, dx / RD)));
+      const sv = RD * Math.asin(Math.max(-1, Math.min(1, -dy / RD)));
+      // 꽃술 (공처럼 튀어나옴)
+      if (r <= RC) {
+        const nz = Math.sqrt(Math.max(0, 1 - (r / RC) ** 2));
+        const shade = 0.72 + 0.42 * (nz * 0.6 + (-dx / RC) * 0.3 * -lightX + (dy / RC) * 0.3 * lightY);
+        return { face: 5, shade, su, sv };
+      }
+      // 앞 꽃잎 (오목하게 오므린 잎: 가운데 잎맥, 말린 가장자리)
+      let best = null;
+      front.forEach((p, k) => {
+        const q = petalVal(p, x, y);
+        if (q.e <= 1 && (!best || q.e < best.q.e)) best = { k, p, q };
       });
-      if (best < 0) return null;
-      const p = petals[best];
-      const [u, v] = local(p, x, y);
-      const dome = 1 - Math.min(1, (u / 0.6) ** 2 + (v / 0.48) ** 2);
-      const shade = 0.7 + 0.26 * dome + 0.2 * (-(x - C.x) * 0.5 + (y - C.y) * 0.5) * 0.6;
-      return { face: best, shade };
+      if (best) {
+        const { p, q } = best;
+        const un = q.u / p.rx;
+        const vn = q.v / q.ry;
+        // 오목한 잎의 기울기 → 빛
+        const tx = Math.cos(p.a);
+        const ty = Math.sin(p.a);
+        const nu = -un * 0.5; // 잎 끝이 앞으로 들려 있다
+        const nv = vn * 0.55;
+        const nx = nu * tx - nv * ty;
+        const ny = nu * ty + nv * tx;
+        let shade = 0.84 + 0.34 * (nx * lightX + ny * lightY);
+        if (Math.abs(q.v) < 0.022 && un > -0.5 && un < 0.75) shade *= 0.86; // 잎맥
+        if (q.e > 0.8 && un > -0.2) shade += 0.14; // 말린 가장자리
+        if (un < -0.55) shade *= 0.88; // 꽃술 쪽 그늘
+        return { face: best.k, shade, su, sv };
+      }
+      // 뒤 꽃잎 (앞 꽃잎 사이로 보인다, 조금 어둡게)
+      let bb = null;
+      back.forEach((p, k) => {
+        const q = petalVal(p, x, y);
+        if (q.e <= 1 && (!bb || q.e < bb.q.e)) bb = { k, p, q };
+      });
+      if (bb) {
+        const un = bb.q.u / bb.p.rx;
+        let shade = 0.66 + 0.14 * un + 0.12 * ((Math.cos(bb.p.a) * lightX + Math.sin(bb.p.a) * lightY));
+        if (bb.q.e > 0.82) shade += 0.1;
+        return { face: 6 + bb.k, shade, su, sv };
+      }
+      // 꽃받침 (아래 불씨를 담는 컵)
+      if (y >= 0 && y <= 0.62) {
+        const hw = 0.16 + (y / 0.62) * 0.2;
+        if (Math.abs(x) <= hw) {
+          const xn = x / hw;
+          return { face: 11, shade: 0.78 + 0.25 * (-xn * 0.6 + Math.sqrt(1 - xn * xn) * 0.4), su: hw * Math.asin(xn), sv: RD * 1.2 + (0.62 - y) };
+        }
+      }
+      return null;
     },
     backRings: [],
-    burnerY: 0.0,
+    burnerY: 0.08,
     textArea() {
-      return { x0: -0.72, x1: 0.72, y0: C.y - 0.58, y1: C.y + 0.5 };
+      return { x0: -0.7, x1: 0.7, y0: C.y - 0.5, y1: C.y + 0.46 };
     },
   };
 }
@@ -304,9 +390,10 @@ function animalGeometry() {
         }
         const nz = Math.sqrt(Math.max(0, 1 - (x * x + dy * dy) / (RH * RH)));
         const shade = 0.6 + 0.46 * (nz * 0.72 - (x / RH) * 0.32 + (dy / RH) * 0.22);
-        return { face: band * 4 + col, shade };
+        // 공 표면을 따라 잰 좌표
+        return { face: band * 4 + col, shade, su: w * phi, sv: RH * Math.asin(Math.max(-1, Math.min(1, -(dy + ELL * nz * 0.6) / RH))) };
       }
-      for (const e of ears) if (inEar(e, x, y)) return { face: e.s < 0 ? 16 : 17, shade: e.s < 0 ? 1.02 : 0.84 };
+      for (const e of ears) if (inEar(e, x, y)) return { face: e.s < 0 ? 16 : 17, shade: e.s < 0 ? 1.02 : 0.84, su: x, sv: -(y - CY) };
       return null;
     },
     backRings: ringYs.map((y) => {
@@ -340,6 +427,8 @@ export function geometry(id) {
   const N = W * H;
   const face = new Int16Array(N).fill(-1);
   const shade = new Float32Array(N);
+  const su = new Float32Array(N); // 표면 가로 좌표 (텍셀)
+  const sv = new Float32Array(N); // 표면 세로 좌표 (텍셀)
   for (let ty = 0; ty < H; ty++) {
     const y = yTop - (ty + 0.5) / TEX_S;
     for (let tx = 0; tx < W; tx++) {
@@ -347,6 +436,8 @@ export function geometry(id) {
       if (!r) continue;
       const i = ty * W + tx;
       face[i] = r.face;
+      su[i] = (r.su ?? x0 + (tx + 0.5) / TEX_S) * TEX_S;
+      sv[i] = (r.sv ?? yTop - y) * TEX_S;
       shade[i] = Math.round(Math.max(0.45, Math.min(1.2, r.shade)) * 8) / 8; // 픽셀아트처럼 단계로
     }
   }
@@ -414,6 +505,8 @@ export function geometry(id) {
     H,
     face,
     shade,
+    su,
+    sv,
     rib,
     faceBox,
     faceCount: geo.faceCount,

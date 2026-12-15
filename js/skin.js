@@ -216,6 +216,7 @@ export class Skin {
       this.motifKey = mk;
       this.motifL.fill(0);
       this.motifHit.fill(0);
+      this.motifBounds = [];
       design.motifs.forEach((m, idx) => this.drawMotif(m, idx, g));
     }
 
@@ -269,34 +270,65 @@ export class Skin {
     return this;
   }
 
+  /**
+   * 문양 찍기 — 풍등 표면 좌표(su, sv)를 따라 찍는다.
+   * 그래서 둥근 옆쪽·비스듬한 면에서는 좁아지고, 고리를 따라 휘어 보인다 (입체를 2D로 그린 느낌).
+   */
   drawMotif(m, idx, g) {
     const W = g.W;
     const H = g.H;
     const M = this.motifL;
-    const rect = motifRect(m, g);
-    const sp = rect.sp;
-    const z = rect.z;
-    for (let y = 0; y < sp.h; y++)
-      for (let x = 0; x < sp.w; x++) {
-        const so = (y * sp.w + x) * 4;
-        const a = sp.rgba[so + 3];
-        if (!a) continue;
-        for (let dy = 0; dy < z; dy++) {
-          const ty = rect.y0 + y * z + dy;
-          if (ty < 0 || ty >= H) continue;
-          for (let dx = 0; dx < z; dx++) {
-            const tx = rect.x0 + x * z + dx;
-            if (tx < 0 || tx >= W) continue;
-            const i = ty * W + tx;
-            const o = i * 4;
-            M[o] = sp.rgba[so];
-            M[o + 1] = sp.rgba[so + 1];
-            M[o + 2] = sp.rgba[so + 2];
-            M[o + 3] = a < 255 ? a : sp.sticker ? 254 : 255;
-            if (a === 255) this.motifHit[i] = idx + 1;
-          }
-        }
+    const rgb = [...(INK_RGB[m.c] ?? INK_RGB[0])];
+    const z = Math.max(1, m.z | 0);
+    const c = surfaceAt(g, m.x * W, m.y * H);
+    const b = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 };
+    const put = (i, so, sp) => {
+      const a = sp.rgba[so + 3];
+      if (!a) return;
+      const o = i * 4;
+      M[o] = sp.rgba[so];
+      M[o + 1] = sp.rgba[so + 1];
+      M[o + 2] = sp.rgba[so + 2];
+      M[o + 3] = a < 255 ? a : sp.sticker ? 254 : 255;
+      if (a === 255) {
+        this.motifHit[i] = idx + 1;
+        const x = i % W;
+        const y = (i / W) | 0;
+        if (x < b.x0) b.x0 = x;
+        if (x > b.x1) b.x1 = x;
+        if (y < b.y0) b.y0 = y;
+        if (y > b.y1) b.y1 = y;
       }
+    };
+    if (isBand(m.k)) {
+      const Wb = 120;
+      const sp = bandSprite(m.k, rgb, Wb);
+      const half = (sp.h * z) / 2;
+      for (let i = 0; i < W * H; i++) {
+        if (g.face[i] < 0) continue;
+        const dv = g.sv[i] - c.sv;
+        if (dv < -half || dv >= half) continue;
+        const py = Math.floor(dv / z + sp.h / 2);
+        const px = ((Math.floor((g.su[i] - c.su) / z) % Wb) + Wb) % Wb;
+        put(i, (py * sp.w + px) * 4, sp);
+      }
+    } else {
+      const sp = motifSprite(m.k, rgb, m.r);
+      const rx = Math.ceil(sp.w * z) + 4;
+      const ry = Math.ceil(sp.h * z) + 4;
+      const cx = Math.round(m.x * W);
+      const cy = Math.round(m.y * H);
+      for (let y = Math.max(0, cy - ry); y < Math.min(H, cy + ry); y++)
+        for (let x = Math.max(0, cx - rx); x < Math.min(W, cx + rx); x++) {
+          const i = y * W + x;
+          if (g.face[i] < 0) continue;
+          const px = Math.floor((g.su[i] - c.su) / z + sp.cx);
+          const py = Math.floor((g.sv[i] - c.sv) / z + sp.cy);
+          if (px < 0 || py < 0 || px >= sp.w || py >= sp.h) continue;
+          put(i, (py * sp.w + px) * 4, sp);
+        }
+    }
+    this.motifBounds[idx] = b.x1 >= b.x0 ? { x0: b.x0, y0: b.y0, x1: b.x1 + 1, y1: b.y1 + 1 } : null;
   }
 
   drawText(t, g, W, H, T) {
@@ -326,36 +358,19 @@ export class Skin {
   }
 }
 
-/** 문양 크기 단계 (32칸 그림을 몇 배로) */
-export const ZOOMS = [1, 2, 3, 4];
-export const BAND_ZOOMS = [1, 2, 3];
-
-/**
- * 문양이 텍스처에서 차지하는 네모 (텍셀). 띠 문양은 풍등 폭 전체.
- * 반환 { x0, y0, x1, y1, z, sp }
- */
-export function motifRect(m, g) {
-  const rgb = [...(INK_RGB[m.c] ?? INK_RGB[0])];
-  const z = Math.max(1, m.z | 0);
-  if (isBand(m.k)) {
-    const sp = bandSprite(m.k, rgb, Math.ceil(g.W / z));
-    const y0 = Math.round(m.y * g.H - (sp.h * z) / 2);
-    // 그 줄에서 풍등이 차지하는 폭
-    let x0 = g.W;
-    let x1 = 0;
-    for (const ty of [y0, y0 + Math.floor((sp.h * z) / 2), y0 + sp.h * z - 1]) {
-      if (ty < 0 || ty >= g.H) continue;
-      for (let tx = 0; tx < g.W; tx++)
-        if (g.face[ty * g.W + tx] >= 0) {
-          x0 = Math.min(x0, tx);
-          x1 = Math.max(x1, tx + 1);
-        }
-    }
-    if (x1 <= x0) (x0 = 0), (x1 = g.W);
-    return { x0: 0, y0, x1: g.W, y1: y0 + sp.h * z, z, sp, vis: { x0, x1 } };
-  }
-  const sp = motifSprite(m.k, rgb, m.r);
-  const x0 = Math.round(m.x * g.W - sp.cx * z);
-  const y0 = Math.round(m.y * g.H - sp.cy * z);
-  return { x0, y0, x1: x0 + sp.w * z, y1: y0 + sp.h * z, z, sp };
+/** 텍스처 위치(px)의 표면 좌표. 풍등 밖이면 가장 가까운 안쪽 점 */
+export function surfaceAt(g, fx, fy) {
+  const W = g.W;
+  const x0 = Math.max(0, Math.min(W - 1, Math.round(fx)));
+  const y0 = Math.max(0, Math.min(g.H - 1, Math.round(fy)));
+  for (let r = 0; r < 40; r += 2)
+    for (let dy = -r; dy <= r; dy += Math.max(1, r))
+      for (let dx = -r; dx <= r; dx += 1) {
+        const x = x0 + dx;
+        const y = y0 + dy;
+        if (x < 0 || y < 0 || x >= W || y >= g.H) continue;
+        const i = y * W + x;
+        if (g.face[i] >= 0) return { su: g.su[i] - dx, sv: g.sv[i] - dy };
+      }
+  return { su: fx, sv: fy };
 }

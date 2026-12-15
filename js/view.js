@@ -3,7 +3,7 @@
 
 import { geometry, maxTexSize, TEX_S } from './shapes.js';
 import { LanternRenderer } from './render.js';
-import { Skin, motifRect } from './skin.js';
+import { Skin } from './skin.js';
 import { scenePixel } from './pixel.js';
 
 export class LanternView {
@@ -176,13 +176,13 @@ export class LanternView {
   }
   preparePick() {}
 
-  /** 문양이 화면에서 차지하는 네모 영역 (아트 좌표) */
+  /** 문양이 화면에서 차지하는 네모 영역 (아트 좌표) — 실제로 찍힌 픽셀 기준 */
   motifBox(m) {
-    const g = geometry(this.design.shape);
-    const r = motifRect(m, g);
-    const x0 = r.vis ? r.vis.x0 : r.x0;
-    const x1 = r.vis ? r.vis.x1 : r.x1;
-    return { x0: this.ox + x0 - 2, y0: this.oy + r.y0 - 2, x1: this.ox + x1 + 2, y1: this.oy + r.y1 + 2 };
+    this.skin.build(this.design);
+    const idx = this.design.motifs.indexOf(m);
+    const b = idx >= 0 ? this.skin.motifBounds?.[idx] : null;
+    if (!b) return null;
+    return { x0: this.ox + b.x0 - 2, y0: this.oy + b.y0 - 2, x1: this.ox + b.x1 + 2, y1: this.oy + b.y1 + 2 };
   }
 }
 
@@ -205,6 +205,38 @@ export function lanternSprite(design, { S = 16, light = 1, mode = 'paper', time 
   small.width = w;
   small.height = h;
   const sg = small.getContext('2d');
+  if (mode === 'frame' && k < 1) {
+    // 뼈대만 그릴 때: 줄여도 가는 대나무가 사라지지 않게, 칸 안에 뼈대가 하나라도 있으면 찍는다
+    const src = img.data;
+    const out = sg.createImageData(w, h);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const sx0 = Math.floor(x / k);
+        const sy0 = Math.floor(y / k);
+        const sx1 = Math.min(g.W, Math.floor((x + 1) / k));
+        const sy1 = Math.min(g.H, Math.floor((y + 1) / k));
+        let n = 0;
+        let r = 0;
+        let gg = 0;
+        let b = 0;
+        for (let yy = sy0; yy < sy1; yy++)
+          for (let xx = sx0; xx < sx1; xx++) {
+            const o = (yy * g.W + xx) * 4;
+            if (src[o + 3] < 255) continue;
+            n++;
+            r += src[o];
+            gg += src[o + 1];
+            b += src[o + 2];
+          }
+        if (!n) continue;
+        const o = (y * w + x) * 4;
+        out.data[o] = r / n;
+        out.data[o + 1] = gg / n;
+        out.data[o + 2] = b / n;
+        out.data[o + 3] = 255;
+      }
+    sg.putImageData(out, 0, 0);
+  } else {
   sg.imageSmoothingEnabled = true;
   sg.imageSmoothingQuality = 'high';
   sg.drawImage(full, 0, 0, w, h);
@@ -215,6 +247,7 @@ export function lanternSprite(design, { S = 16, light = 1, mode = 'paper', time 
       d.data[i] = a >= 110 ? 255 : 0;
     }
     sg.putImageData(d, 0, 0);
+  }
   }
   const c = document.createElement('canvas');
   c.width = w + pad * 2;
