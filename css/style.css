@@ -1210,8 +1210,8 @@ body {
   box-shadow: 0 2px 0 var(--indigo);
 }
 .shapes {
-  grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
 }
 .shape-card {
   padding: 4px 0 4px;
@@ -1220,8 +1220,12 @@ body {
   border-radius: 12px;
   box-shadow: 0 2px 0 var(--cream-deep);
 }
+.shape-card {
+  padding: 3px 2px 4px;
+}
 .shape-card canvas {
-  max-width: 48px;
+  width: 44px;
+  max-width: 44px;
   aspect-ratio: 48 / 50;
 }
 .shape-card span {
@@ -1229,6 +1233,7 @@ body {
   color: var(--brown);
 }
 .shape-card.on {
+  transform: translateY(-2px);
   background: var(--gold-k);
   border-color: var(--gold-edge);
   box-shadow: 0 2px 0 var(--gold-shadow);
@@ -1373,9 +1378,7 @@ body {
 .tray-inner > .nav-row {
   margin-top: auto;
 }
-#app[data-screen='shape'] .tray-inner .shapes {
-  margin-top: 18px;
-}
+
 .panel-foot {
   padding-bottom: calc(12px + var(--safe-b));
 }
