@@ -324,7 +324,7 @@ function lotusGeometry() {
   // 가운데 꽃잎
   const C = { L: 1.62, W: 0.6 };
   // 옆 꽃잎 (바깥으로 기울고 위로 갈수록 더 벌어진다)
-  const S = { bx: 0.3, L: 1.48, W: 0.52, lean: 0.27, curl: 0.26 };
+  const S = { bx: 0.36, L: 1.36, W: 0.6, lean: 0.2, curl: 0.16 };
   const center = (x, y) => {
     const u = (y - BASE) / C.L;
     if (u < 0 || u > 1) return null;
@@ -345,28 +345,28 @@ function lotusGeometry() {
     yMin: BASE - 0.2,
     yMax: BASE + C.L + 0.03,
     xMax: 1.28,
-    faceCount: 7,
+    faceCount: 5,
     at(x, y) {
       const su = 1.1 * Math.asin(Math.max(-1, Math.min(1, x / 1.1)));
       const sv = BASE + C.L - y;
-      const c = center(x, y);
-      if (c) {
-        // 오목한 꽃잎: 가운데 살 양쪽으로 부드럽게 휘고, 가장자리는 어둡게
-        const shade = 0.78 + 0.26 * Math.sqrt(1 - c.v * c.v) - 0.08 * c.v + 0.06 * c.u;
-        return { face: c.v < 0 ? 0 : 1, shade, su, sv };
-      }
+      // 옆 꽃잎이 앞에 있어서 가운데 꽃잎의 양옆을 덮는다
       for (const sg of [-1, 1]) {
         const q = side(sg, x, y);
         if (!q) continue;
-        // 비스듬히 돌아간 옆 꽃잎: 왼쪽은 빛을 받고 오른쪽은 그늘
-        const shade = (sg < 0 ? 0.86 : 0.7) + 0.18 * Math.sqrt(1 - q.v * q.v) + 0.08 * q.u;
-        // 옆 꽃잎은 비스듬히 돌아가 있어 가운데 살이 바깥쪽 가장자리 가까이 보인다
-        return { face: (sg < 0 ? 2 : 4) + (q.v < 0.5 ? 0 : 1), shade, su, sv };
+        // 앞으로 오므린 옆 꽃잎: 볼록하게 밝고 가장자리 어둡게 (오른쪽은 살짝 그늘)
+        const shade = (sg < 0 ? 0.9 : 0.8) + 0.2 * Math.sqrt(1 - q.v * q.v) + 0.06 * q.u;
+        return { face: sg < 0 ? 2 : 3, shade, su, sv };
+      }
+      const c = center(x, y);
+      if (c) {
+        // 뒤에 선 가운데 꽃잎: 가운데 살 양쪽으로 부드럽게 휜다
+        const shade = 0.74 + 0.24 * Math.sqrt(1 - c.v * c.v) - 0.06 * c.v + 0.06 * c.u;
+        return { face: c.v < 0 ? 0 : 1, shade, su, sv };
       }
       // 납작하게 퍼진 받침
       const ex = x / 0.86;
       const ey = (y - BASE) / 0.13;
-      if (ex * ex + ey * ey <= 1) return { face: 6, shade: 0.7 + 0.25 * (ey < 0 ? 0.5 : 1) * Math.sqrt(1 - Math.min(1, ex * ex)), su, sv: sv + 0.2 };
+      if (ex * ex + ey * ey <= 1) return { face: 4, shade: 0.7 + 0.25 * (ey < 0 ? 0.5 : 1) * Math.sqrt(1 - Math.min(1, ex * ex)), su, sv: sv + 0.2 };
       return null;
     },
     backRings: [],
