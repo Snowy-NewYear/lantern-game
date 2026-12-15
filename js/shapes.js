@@ -318,7 +318,8 @@ function roofGeometry(sh) {
 // 밑에는 납작하게 퍼진 받침이 있다. 꽃잎마다 가운데 대나무 살이 지나 두 면으로 나뉜다.
 
 function lotusGeometry() {
-  const petalW = (u) => Math.sqrt(Math.min(1, u / 0.16)) * Math.pow(1 - u, 0.72) * (1 + 0.95 * u); // 둥근 밑, 통통한 몸, 뾰족한 끝
+  // 둥근 밑, 통통한 몸, 부드럽게 모이는 끝 (꺾이는 곳 없이)
+  const petalW = (u) => Math.sin((Math.min(1, u / 0.22) * Math.PI) / 2) * Math.pow(1 - u, 0.56) * (1 + 0.75 * u);
   const BASE = 0.3;
   // 가운데 꽃잎
   const C = { L: 1.62, W: 0.6 };
@@ -359,7 +360,8 @@ function lotusGeometry() {
         if (!q) continue;
         // 비스듬히 돌아간 옆 꽃잎: 왼쪽은 빛을 받고 오른쪽은 그늘
         const shade = (sg < 0 ? 0.86 : 0.7) + 0.18 * Math.sqrt(1 - q.v * q.v) + 0.08 * q.u;
-        return { face: (sg < 0 ? 2 : 4) + (q.v < 0 ? 0 : 1), shade, su, sv };
+        // 옆 꽃잎은 비스듬히 돌아가 있어 가운데 살이 바깥쪽 가장자리 가까이 보인다
+        return { face: (sg < 0 ? 2 : 4) + (q.v < 0.5 ? 0 : 1), shade, su, sv };
       }
       // 납작하게 퍼진 받침
       const ex = x / 0.86;
