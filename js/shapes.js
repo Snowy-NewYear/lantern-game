@@ -314,84 +314,63 @@ function roofGeometry(sh) {
 }
 
 // ───────────────────────── 연꽃등 ─────────────────────────
-// 둥근 봉오리 둘레에 위를 향한 꽃잎이 비늘처럼 네 겹으로 엇갈려 덮고, 아래를 꽃받침 잎이 받친다.
-// 꽃잎은 입체 둘레(방위각)에 놓아서 옆으로 갈수록 좁아지고, 맨 아래 옆 꽃잎은 바깥으로 벌어진다.
+// 앞에서 보이는 꽃잎 세 장: 가운데 큰 꽃잎 + 양옆으로 바깥을 향해 벌어지는 꽃잎.
+// 밑에는 납작하게 퍼진 받침이 있다. 꽃잎마다 가운데 대나무 살이 지나 두 면으로 나뉜다.
 
 function lotusGeometry() {
-  const D = Math.PI / 180;
-  const petals = [];
-  const addRow = (row, azs, R, baseY, L, W, lean) => {
-    for (const azd of azs) {
-      const az = azd * D;
-      const a = Math.sin(az) * lean * D;
-      petals.push({ row, az, bx: R * Math.sin(az), by: baseY - 0.1 * R * Math.cos(az), ax: Math.sin(a), ay: Math.cos(a), L, W: W * (0.42 + 0.58 * Math.cos(az)) });
-    }
-  };
-  // 앞(아래) 줄부터 — 먼저 맞는 꽃잎이 앞에 있다
-  addRow(0, [-80, -48, -16, 16, 48, 80], 0.9, 0.48, 0.64, 0.4, 20);
-  addRow(1, [-66, -32, 0, 32, 66], 0.84, 0.7, 0.6, 0.38, 10);
-  addRow(2, [-48, -16, 16, 48], 0.66, 0.94, 0.52, 0.34, 6);
-  addRow(3, [-26, 0, 26], 0.4, 1.16, 0.44, 0.28, 3);
-  const petalW = (u) => Math.sqrt(Math.min(1, u / 0.22)) * Math.pow(1 - u, 0.7) * (1 + 0.9 * u); // 둥근 밑, 통통한 몸, 뾰족한 끝
-  const leafW = (u) => 2.6 * Math.pow(u, 0.55) * Math.pow(1 - u, 0.95);
-  const leaves = [
-    [-84, 1.04, 0.3],
-    [-50, 0.8, 0.3],
-    [0, 0.34, 0.26],
-    [50, 0.8, 0.3],
-    [84, 1.04, 0.3],
-  ].map(([azd, L, W]) => {
-    const t = azd * D;
-    // 아래 가운데는 아래로, 옆은 바깥으로 비스듬히 아래
-    const ang = Math.PI - t * 1.12;
-    return { bx: 0.18 * Math.sin(t), by: 0.42, ax: Math.sin(ang), ay: azd === 0 ? -1 : Math.cos(ang) * 0.3 + 0.05, L, W, az: t };
-  });
-  for (const l of leaves) {
-    const n = Math.hypot(l.ax, l.ay);
-    l.ax /= n;
-    l.ay /= n;
-  }
-  const hit = (p, x, y, wf) => {
-    const dx = x - p.bx;
-    const dy = y - p.by;
-    const u = (dx * p.ax + dy * p.ay) / p.L;
-    const v = (-dx * p.ay + dy * p.ax) / p.W;
+  const petalW = (u) => Math.sqrt(Math.min(1, u / 0.16)) * Math.pow(1 - u, 0.72) * (1 + 0.95 * u); // 둥근 밑, 통통한 몸, 뾰족한 끝
+  const BASE = 0.3;
+  // 가운데 꽃잎
+  const C = { L: 1.62, W: 0.6 };
+  // 옆 꽃잎 (바깥으로 기울고 위로 갈수록 더 벌어진다)
+  const S = { bx: 0.3, L: 1.48, W: 0.52, lean: 0.27, curl: 0.26 };
+  const center = (x, y) => {
+    const u = (y - BASE) / C.L;
     if (u < 0 || u > 1) return null;
-    const w = wf(u);
-    if (Math.abs(v) > w) return null;
-    return { u, v: v / (w || 1) };
+    const hw = petalW(u) * C.W;
+    if (Math.abs(x) > hw) return null;
+    return { u, v: x / (hw || 1) };
+  };
+  const side = (sg, x, y) => {
+    const u = (y - BASE + 0.02) / (S.L * Math.cos(S.lean));
+    if (u < 0 || u > 1) return null;
+    const xc = sg * (S.bx + Math.sin(S.lean) * u * S.L + S.curl * u * u);
+    const hw = petalW(u) * S.W;
+    const d = (x - xc) * sg;
+    if (Math.abs(d) > hw) return null;
+    return { u, v: d / (hw || 1) };
   };
   return {
-    yMin: 0.05,
-    yMax: 1.62,
-    xMax: 1.36,
-    faceCount: petals.length + leaves.length,
+    yMin: BASE - 0.2,
+    yMax: BASE + C.L + 0.03,
+    xMax: 1.28,
+    faceCount: 7,
     at(x, y) {
-      const su = 1.2 * Math.asin(Math.max(-1, Math.min(1, x / 1.2)));
-      const sv = 1.64 - y;
-      for (let k = 0; k < petals.length; k++) {
-        const p = petals[k];
-        const q = hit(p, x, y, petalW);
-        if (!q) continue;
-        // 볼록한 꽃잎: 가운데 밝고 양옆 어둡게, 왼쪽에서 빛, 위 줄일수록 살짝 어둡게(안쪽)
-        const shade = 0.74 + 0.2 * Math.sqrt(1 - q.v * q.v) + 0.14 * Math.cos(p.az + 0.5) - 0.04 * p.row - 0.06 * q.v;
-        return { face: k, shade, su, sv };
+      const su = 1.1 * Math.asin(Math.max(-1, Math.min(1, x / 1.1)));
+      const sv = BASE + C.L - y;
+      const c = center(x, y);
+      if (c) {
+        // 오목한 꽃잎: 가운데 살 양쪽으로 부드럽게 휘고, 가장자리는 어둡게
+        const shade = 0.78 + 0.26 * Math.sqrt(1 - c.v * c.v) - 0.08 * c.v + 0.06 * c.u;
+        return { face: c.v < 0 ? 0 : 1, shade, su, sv };
       }
-      for (let k = 0; k < leaves.length; k++) {
-        const q = hit(leaves[k], x, y, leafW);
+      for (const sg of [-1, 1]) {
+        const q = side(sg, x, y);
         if (!q) continue;
-        return { face: petals.length + k, shade: 0.76 + 0.2 * Math.sqrt(1 - q.v * q.v) + 0.1 * Math.cos(leaves[k].az + 0.5), su, sv };
+        // 비스듬히 돌아간 옆 꽃잎: 왼쪽은 빛을 받고 오른쪽은 그늘
+        const shade = (sg < 0 ? 0.86 : 0.7) + 0.18 * Math.sqrt(1 - q.v * q.v) + 0.08 * q.u;
+        return { face: (sg < 0 ? 2 : 4) + (q.v < 0 ? 0 : 1), shade, su, sv };
       }
-      // 봉오리 몸통 (꽃잎 틈을 메운다)
-      const ex = x / 0.94;
-      const ey = (y - 0.86) / 0.6;
-      if (ex * ex + ey * ey <= 1 && y > 0.4) return { face: petals.length - 2, /* 틈은 맨 위 가운데 꽃잎과 한 장 */ shade: 0.64 + 0.14 * Math.sqrt(Math.max(0, 1 - ex * ex)), su, sv };
+      // 납작하게 퍼진 받침
+      const ex = x / 0.86;
+      const ey = (y - BASE) / 0.13;
+      if (ex * ex + ey * ey <= 1) return { face: 6, shade: 0.7 + 0.25 * (ey < 0 ? 0.5 : 1) * Math.sqrt(1 - Math.min(1, ex * ex)), su, sv: sv + 0.2 };
       return null;
     },
     backRings: [],
-    burnerY: 0.4,
+    burnerY: BASE,
     textArea() {
-      return { x0: -0.6, x1: 0.6, y0: 0.6, y1: 1.08 };
+      return { x0: -0.4, x1: 0.4, y0: BASE + 0.25, y1: BASE + 1.05 };
     },
   };
 }
@@ -547,7 +526,7 @@ const cache = new Map();
 export function geometry(id) {
   if (cache.has(id)) return cache.get(id);
   const sh = SHAPE_BY_ID[id] ?? SHAPE_BY_ID[DEFAULT_SHAPE];
-  const geo = sh.kind === 'sym' ? symGeometry(sh) : sh.kind === 'roof' ? roofGeometry(sh) : sh.kind === 'flower' ? scaled(lotusGeometry(), 1.18) : sh.kind === 'moon' ? moonGeometry() : animalGeometry();
+  const geo = sh.kind === 'sym' ? symGeometry(sh) : sh.kind === 'roof' ? roofGeometry(sh) : sh.kind === 'flower' ? scaled(lotusGeometry(), 1.15) : sh.kind === 'moon' ? moonGeometry() : animalGeometry();
   const W = Math.ceil(geo.xMax * 2 * TEX_S) + 6;
   const H = Math.ceil((geo.yMax - geo.yMin) * TEX_S) + 6;
   const x0 = -W / 2 / TEX_S;
