@@ -352,6 +352,7 @@ function lotusGeometry() {
   const inL = smooth(IN);
   const outL = smooth(OUT);
   const TOP = 1.92;
+  const RIB = 1.5 / TEX_S;
   const center = (x, y) => {
     if (y < 0.08 || y > TOP) return null;
     const hw = lerpY(cw, y);
@@ -393,13 +394,24 @@ function lotusGeometry() {
         if (!q) continue;
         // 오목한 옆 꽃잎: 바깥 가장자리는 밝고, 안쪽 선 가까이 그늘 (오른쪽 꽃잎은 살짝 어둡게)
         const shade = (sg < 0 ? 1.0 : 0.88) - 0.2 * q.t + 0.06 * Math.sin(Math.PI * q.t);
-        return { face: sg < 0 ? 1 : 2, shade, su, sv };
+        // 입체 뼈대: 꽃잎을 따라 휘는 가운데 살 + 꽃잎을 가로지르는 휜 살 두 줄
+        const xi = lerpY(inL, y);
+        const xo = lerpY(outL, y);
+        const wpx = Math.abs(xi - xo);
+        let ribLine = Math.abs(q.t - 0.42) * wpx < RIB && q.u > 0.06 && q.u < 0.97;
+        for (const lv of [0.36, 0.68]) if (Math.abs(y - (0.08 + lv * 1.54 + 0.09 * Math.sin(Math.PI * q.t))) < RIB) ribLine = true;
+        return { face: sg < 0 ? 1 : 2, shade, su, sv, ribLine };
       }
       const c = center(x, y);
-      if (c) return { face: 0, shade: 0.84 + 0.22 * Math.sqrt(1 - c.v * c.v) - 0.04 * c.v, su, sv };
+      if (c) {
+        // 가운데 꽃잎: 세로 살 + 앞으로 볼록하게 휜 가로 살 두 줄 (위에서 내려다본 고리처럼 가운데가 아래로)
+        let ribLine = Math.abs(x) < RIB * 0.9 && c.u > 0.04 && c.u < 0.98;
+        for (const lv of [0.4, 0.7]) if (Math.abs(y - (0.08 + lv * (TOP - 0.08) - 0.11 * Math.sqrt(Math.max(0, 1 - c.v * c.v)))) < RIB) ribLine = true;
+        return { face: 0, shade: 0.84 + 0.22 * Math.sqrt(1 - c.v * c.v) - 0.04 * c.v, su, sv, ribLine };
+      }
       return null;
     },
-    backRings: [],
+    backRings: [{ y: 0.12, r: 1.0, e: 0.12 }], // 받침 테의 뒤쪽 고리 (한지 너머로 비친다)
     burnerY: 0.06,
     textArea() {
       return { x0: -0.36, x1: 0.36, y0: 0.5, y1: 1.3 };
@@ -534,6 +546,7 @@ function scaled(geo, k) {
     yMax: geo.yMax * k,
     xMax: geo.xMax * k,
     burnerY: geo.burnerY * k,
+    backRings: (geo.backRings || []).map((g) => ({ ...g, y: g.y * k, r: g.r * k, e: g.e * k })),
     at(x, y) {
       const r = geo.at(x / k, y / k);
       if (!r) return r;

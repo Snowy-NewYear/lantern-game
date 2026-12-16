@@ -108,7 +108,7 @@ export class FlyScene {
     this.bgLanterns = this.others.slice(0, 14).map((o, i) => {
       const depth = 0.4 + r() * 0.5;
       const K = this.hi ? Math.max(1, Math.round(this.hi.width / this.c.width)) : 1;
-      return { spr: lanternSprite(o.design, { S: Math.round((6 + depth * 6) * K), light: 1, angle: r() * 6, pad: 6 * K }), x: r() * W, y: this.worldH - H * (1.05 + r() * 1.1), depth, p: r() * 6, v: 0.6 + r() };
+      return { spr: lanternSprite(o.design, { S: Math.round((6 + depth * 6) * 0.8 * K), light: 1, angle: r() * 6, pad: 6 * K }), x: r() * W, y: this.worldH - H * (1.05 + r() * 1.1), depth, p: r() * 6, v: 0.6 + r() };
     });
     this.lx = W / 2;
     this.ly = this.ground - 36;
@@ -228,7 +228,7 @@ export class FlyScene {
       hg.drawImage(b.spr, Math.round(x * K - b.spr.width / 2), Math.round(y * K - b.spr.height / 2));
       hg.globalAlpha = 1;
     }
-    const S = (held ? 16 : Math.max(9, 16 - this.rise * 1.1)) * K;
+    const S = (held ? 12.8 : Math.max(7.2, 12.8 - this.rise * 0.9)) * K; // 예전의 80% 크기
     const Sq = Math.round(S);
     const key = `${Sq}|${Math.round(lit * 16)}|${lit > 0.2 ? Math.floor(t * 6) % 3 : 0}`;
     if (!this.sprites[key]) {
@@ -371,7 +371,7 @@ export class SkyScene {
     const n = Math.max(1, recs.length);
     // 풍등이 많을수록 조금씩 작게, 최소 간격도 그만큼 좁게
     const per = Math.sqrt((WW * areaH) / Math.max(n, 18));
-    const S = Math.max(6, Math.min(13, per * 0.2));
+    const S = Math.max(5, Math.min(10.4, per * 0.16)); // 예전의 80% 크기
     const minD = per * 0.78;
     const placed = [];
     const rnd = rng(hashStr(recs.map((r) => r.key).join('|')) + 3);
@@ -415,7 +415,12 @@ export class SkyScene {
 
   pos(it) {
     const t = this.t;
-    return [it.x + Math.sin(t * 0.4 + it.p) * 3, it.y + Math.sin(t * 0.6 + it.p * 2) * 2.5];
+    // 하루가 반쯤 지나면 천천히 내려오기 시작해서, 하루가 다 되면 눈밭 가까이까지 (그 뒤엔 하늘에서 사라진다)
+    const flown = it.rec.local?.flown || it.rec.flown || 0;
+    const f = flown ? (Date.now() - flown) / (24 * 3600 * 1000) : 0;
+    const d = Math.max(0, Math.min(1, (f - 0.5) / 0.5));
+    const fall = d * d * (this.ground - 26 - it.y);
+    return [it.x + Math.sin(t * 0.4 + it.p) * 3, it.y + fall + Math.sin(t * 0.6 + it.p * 2) * 2.5];
   }
 
   update(dt) {

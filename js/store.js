@@ -84,7 +84,7 @@ export function removeMine(id) {
 
 export function loadSettings() {
   const s = get(KEYS.settings) || {};
-  return { sound: s.sound !== false };
+  return { sound: s.sound !== false, vibration: s.vibration !== false };
 }
 export function saveSettings(s) {
   set(KEYS.settings, s);

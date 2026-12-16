@@ -12,7 +12,7 @@ import * as store from './store.js';
 import { sfx, wind, setSound, startMusic, soundOn } from './audio.js';
 import { askMusic, exitToVillage, playerAnimal, playerNick } from './village.js';
 import { textBox } from './skin.js';
-import { fetchSky, shareLantern } from './remote.js';
+import { cheerLantern, fetchCheers, fetchSky, LIFE_MS, shareLantern } from './remote.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
@@ -174,8 +174,10 @@ function layout() {
   bgC.height = Math.ceil(vh / P);
   Object.assign(bgC.style, { width: `${bgC.width * P}px`, height: `${bgC.height * P}px` });
   // 풍등을 그리는 위 캔버스는 화면 픽셀 그대로 (날리기·밤하늘 풍등을 또렷하게)
-  hiC.width = bgC.width * P;
-  hiC.height = bgC.height * P;
+  // (기기 화소 밀도까지 반영: 레티나 폰에서도 뭉개지지 않게, 최대 2배)
+  const dpr = Math.min(2, Math.max(1, Math.round(window.devicePixelRatio || 1)));
+  hiC.width = bgC.width * P * dpr;
+  hiC.height = bgC.height * P * dpr;
   Object.assign(hiC.style, { width: `${bgC.width * P}px`, height: `${bgC.height * P}px` });
   placeStage();
   bgStatic = null;
@@ -306,8 +308,12 @@ function go(screen, opts = {}) {
   view.light = screen === 'start' ? 1 : 0;
   view.liftTarget = screen === 'done' ? 1 : 0;
   if (screen !== 'done') view.lift = 0;
-  $('#back').setAttribute('aria-label', screen === 'start' ? '마을로 돌아가기' : '이전');
-  $('#back').textContent = screen === 'start' ? '⌂' : '◀';
+  // 시작 화면: 왼쪽 비움 · 오른쪽 [X](마을로) / 게임 화면: 왼쪽 ◀ 이전 · 오른쪽 톱니바퀴(설정)
+  $('#back').style.visibility = screen === 'start' ? 'hidden' : 'visible';
+  $('#back').setAttribute('aria-label', '이전');
+  $('#back').textContent = '◀';
+  setGear(screen === 'start' ? 'close' : 'gear');
+  closeOverlay();
   renderSteps();
   renderTray();
   if (screen === 'wish') {
@@ -351,18 +357,134 @@ function back() {
 }
 $('#back').onclick = back;
 
-$('#snd').onclick = () => {
-  S.settings.sound = !S.settings.sound;
-  store.saveSettings(S.settings);
-  setSound(S.settings.sound);
-  $('#snd').classList.toggle('off', !S.settings.sound);
-  $('#snd').setAttribute('aria-label', S.settings.sound ? '소리 끄기' : '소리 켜기');
-  if (S.settings.sound) {
-    startMusic();
-    sfx.tap();
-  }
+// ───────────────────────── 오른쪽 위: 톱니바퀴(설정) / 시작 화면은 [X] ─────────────────────────
+
+// 다른 마을 게임(연날리기·전 훔쳐먹기)과 같은 11×11 도트 톱니바퀴
+const GEAR = '....ooo.... .oo.ooo.oo. .ooooooooo. ..ooooooo.. oooo...oooo oooo...oooo oooo...oooo ..ooooooo.. .ooooooooo. .oo.ooo.oo. ....ooo....'.split(' ');
+const gearSvg = () => {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 11 11');
+  svg.setAttribute('width', '22');
+  svg.setAttribute('height', '22');
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  GEAR.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      if (ch !== 'o') return;
+      const r = document.createElementNS(ns, 'rect');
+      r.setAttribute('x', x);
+      r.setAttribute('y', y);
+      r.setAttribute('width', 1);
+      r.setAttribute('height', 1);
+      svg.append(r);
+    }),
+  );
+  return svg;
 };
-$('#snd').classList.toggle('off', !S.settings.sound);
+function setGear(kind) {
+  const b = $('#gear');
+  b.dataset.kind = kind;
+  if (kind === 'close') {
+    b.replaceChildren('✕');
+    b.setAttribute('aria-label', '닫고 마을로 돌아가기');
+  } else {
+    b.replaceChildren(gearSvg());
+    b.setAttribute('aria-label', '설정');
+  }
+}
+$('#gear').onclick = () => {
+  sfx.tap();
+  if ($('#gear').dataset.kind === 'close') return goVillage();
+  openSettings();
+};
+function goVillage() {
+  saveNow();
+  if (!exitToVillage()) toast('마을 화면에서 이용해 주세요');
+}
+
+// 진동 (진동이 안 되는 기기에서는 아무 일도 없다)
+function buzz(pattern) {
+  if (!S.settings.vibration) return;
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {}
+}
+
+// ── 가운데 창 (설정 · 게임 방법)
+function closeOverlay() {
+  $('#ovl')?.remove();
+}
+function overlay(card) {
+  closeOverlay();
+  const o = el('div', { class: 'ovl', role: 'dialog', 'aria-modal': 'true' }, card);
+  o.id = 'ovl';
+  app.append(o);
+  return o;
+}
+function switchRow(label, on, onToggle) {
+  const b = el('button', { type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': `${label} ${on ? '켜짐' : '꺼짐'}`, class: `set-switch${on ? ' is-on' : ''}` }, el('span', { class: 'set-switch__text' }, on ? 'ON' : 'OFF'), el('i', { class: 'set-switch__knob' }));
+  b.onclick = onToggle;
+  return el('div', { class: 'set-row' }, el('span', { class: 'set-row__label' }, label), b);
+}
+/** 설정 창: 소리 · 진동 켜기/끄기 → 계속하기 · 마을로 돌아가기 */
+function openSettings() {
+  const st = S.settings;
+  const save = () => {
+    store.saveSettings(st);
+    openSettings();
+  };
+  overlay(
+    el(
+      'div',
+      { class: 'v-card settings-card' },
+      el('h2', { class: 'card-title' }, '설정'),
+      el(
+        'div',
+        { class: 'set-rows' },
+        switchRow('소리', st.sound, () => {
+          st.sound = !st.sound;
+          setSound(st.sound);
+          if (st.sound) {
+            startMusic();
+            sfx.tap();
+          }
+          save();
+        }),
+        switchRow('진동', st.vibration, () => {
+          st.vibration = !st.vibration;
+          if (st.vibration) buzz(30);
+          save();
+        }),
+      ),
+      el(
+        'div',
+        { class: 'card-actions' },
+        el('button', { class: 'btn go', on: { click: () => (sfx.tap(), closeOverlay()) } }, '계속하기'),
+        el('button', { class: 'btn', on: { click: () => (sfx.tap(), goVillage()) } }, '마을로 돌아가기'),
+      ),
+    ),
+  );
+}
+/** 게임 방법 */
+function openHowTo() {
+  const steps = [
+    ['모양', '풍등 뼈대를 골라요. 8가지가 있어요.'],
+    ['한지', '한지를 골라 면을 눌러 붙여요. 끌면 여러 면에 한 번에! 모든 면을 붙여야 해요.'],
+    ['꾸미기', '도장을 눌러 찍고, 끌어서 옮겨요. 크기·돌리기·색도 바꿀 수 있어요.'],
+    ['소원', '앞면에 새해 소원을 적어요.'],
+    ['날리기', '불꽃 버튼을 꾹 눌러 불을 붙이면 풍등이 하늘로 올라가요.'],
+    ['밤하늘', '풍등은 하루 동안 떠 있다가 내려와요. 다른 친구 풍등에 🔥응원도 보내요.'],
+  ];
+  overlay(
+    el(
+      'div',
+      { class: 'v-card howto-card' },
+      el('h2', { class: 'card-title' }, '게임 방법'),
+      el('ol', { class: 'howto' }, ...steps.map(([t, d]) => el('li', {}, el('b', {}, t), el('span', {}, d)))),
+      el('div', { class: 'card-actions' }, el('button', { class: 'btn go', on: { click: () => (sfx.tap(), closeOverlay()) } }, '알겠어요')),
+    ),
+  );
+}
 
 // 첫 터치에 음악 시작 (마을에서 음악을 꺼 두지 않았다면)
 window.addEventListener(
@@ -383,17 +505,18 @@ function renderStart() {
     el('div', { class: 'plaque' }, el('b', {}, '소원 공방'), el('span', {}, '새해 소원을 하늘로')),
   );
   app.append(card);
-  const inner = el('div', { class: 'tray-inner' });
-  const make = el('button', { class: 'btn go grow', on: { click: () => startMaking(false) } }, draft ? '이어서 만들기' : '만들기');
-  const row1 = el('div', { class: 'row' }, make);
-  if (draft) row1.append(el('button', { class: 'btn', on: { click: () => startMaking(true) } }, '새로 만들기'));
+  // [게임 방법] [게임 시작] / [내 풍등] [소원의 밤하늘] [설정]  (오른쪽 위 [X] = 마을로)
+  const inner = el('div', { class: 'tray-inner start-tray' });
+  const startBtn = el('button', { class: 'btn go', on: { click: () => startMaking(false) } }, '게임 시작');
   inner.append(
-    row1,
+    el('div', { class: 'start-actions' }, el('button', { class: 'btn', on: { click: () => (sfx.tap(), openHowTo()) } }, '게임 방법'), startBtn),
+    draft ? el('button', { class: 'link-btn', on: { click: () => startMaking(true) } }, '만들던 풍등이 있어요 · 처음부터 새로 만들기') : el('span'),
     el(
       'div',
-      { class: 'row' },
-      el('button', { class: 'btn navy sm grow', on: { click: () => ((S.returnTo = 'start'), go('box')) } }, '내 풍등'),
-      el('button', { class: 'btn navy sm grow', on: { click: () => ((S.returnTo = 'start'), go('sky')) } }, '소원의 밤하늘'),
+      { class: 'start-sub' },
+      el('button', { class: 'btn navy sm', on: { click: () => ((S.returnTo = 'start'), go('box')) } }, '내 풍등'),
+      el('button', { class: 'btn navy sm', on: { click: () => ((S.returnTo = 'start'), go('sky')) } }, '소원의 밤하늘'),
+      el('button', { class: 'btn navy sm', on: { click: () => (sfx.tap(), openSettings()) } }, '설정'),
     ),
   );
   tray.replaceChildren(inner);
@@ -686,6 +809,7 @@ function duplicateMotif(m) {
   });
   S.sel = id;
   sfx.stamp();
+  buzz(18);
   trayDecor();
 }
 
@@ -767,6 +891,7 @@ function stampFx(k, ci, x, y, btn, done) {
       blk.style.transform = 'translateY(0) scaleY(0.9)';
       setTimeout(() => {
         sfx.stamp();
+        buzz(18);
         done();
         sparks(x, y, 6);
         blk.style.transform = 'translateY(-50px)';
@@ -838,8 +963,9 @@ function trayDone() {
 function currentRecord(flown = 0) {
   const prev = S.editing ? store.loadMine().find((r) => r.id === S.editing) : null;
   // 이미 날린 풍등을 고쳤으면 새 풍등으로 남긴다
-  const keep = prev && !prev.flown;
-  return { id: keep ? prev.id : uid(), design: S.design, made: S.made, flown };
+  // [다시 날리기]로 온 풍등은 같은 풍등으로 다시 하늘에 올린다
+  const keep = prev && (!prev.flown || S.refly === prev.id);
+  return { ...(keep ? prev : {}), id: keep ? prev.id : uid(), design: S.design, made: S.made, flown, sid: 0 };
 }
 function saveToBox() {
   const rec = currentRecord(0);
@@ -1229,6 +1355,7 @@ function fireIcon(P) {
 }
 
 function launched() {
+  buzz([40, 60, 80]);
   $('#flyui')?.remove();
   setHeader('풍등 날리기', '');
   sfx.bell(0.2);
@@ -1242,11 +1369,12 @@ function launched() {
   const rec = currentRecord(Date.now());
   store.upsertMine(rec);
   // 모두의 밤하늘에 올린다 (서버가 없으면 이 기기에만)
-  shareLantern({ uid: deviceId(), design: rec.design, nick: playerNick(), animal: playerAnimal() }).then((ok) => {
-    if (!ok) return;
+  shareLantern({ uid: deviceId(), design: rec.design, nick: playerNick(), animal: playerAnimal() }).then((sid) => {
+    if (!sid) return;
     const mine = store.loadMine().find((x) => x.id === rec.id);
-    if (mine) store.upsertMine({ ...mine, shared: 1 });
+    if (mine) store.upsertMine({ ...mine, shared: 1, sid });
   });
+  S.refly = null;
   store.clearDraft();
   S.draft = null;
   S.draftLive = false;
@@ -1274,7 +1402,8 @@ function startSky() {
   sk.init(bgC.width, bgC.height, topPad, Math.round(bgC.height * 0.42));
   sk.setBackdrop(playerAnimal());
   wind(true);
-  const flown = store.loadMine().filter((r) => r.flown);
+  // 풍등은 하루(24시간) 동안 하늘에 떠 있다가 내려온다
+  const flown = store.loadMine().filter((r) => r.flown && Date.now() - r.flown < LIFE_MS);
   const status = el('div', { class: 'status', style: { top: `calc(${$('#top').getBoundingClientRect().bottom + 4}px)` } }, '');
   status.id = 'skystatus';
   const ui = el(
@@ -1292,7 +1421,7 @@ function startSky() {
   const show = (others) => {
     const items = [...mineItems, ...others.map((r) => ({ key: r.key, design: r.design, local: r }))];
     sk.setItems(items);
-    status.textContent = items.length ? `${items.length}개의 소원이 떠 있어요 · 옆으로 밀어 둘러보기` : '아직 떠 있는 풍등이 없어요 · 옆으로 밀어 둘러보기';
+    status.textContent = items.length ? `${items.length}개의 소원이 떠 있어요 · 옆으로 밀어 둘러보기` : '지금 떠 있는 풍등이 없어요 · 옆으로 밀어 둘러보기';
   };
   show([]);
   const me = deviceId();
@@ -1363,7 +1492,9 @@ function openSheet(r) {
   const close = () => ((sheet.hidden = true), sheet.replaceChildren());
   const letter = el('div', { class: 'letter' });
   const who = r.npc ? el('span', { class: 'who' }, r.nick, el('em', { class: 'npc-tag' }, 'NPC')) : r.nick ? el('span', { class: 'who' }, r.me ? `${r.nick} (나)` : r.nick) : null;
-  letter.append(el('div', { class: 'sheet-top' }, cv, el('div', {}, who, el('h3', {}, phrase), el('p', {}, shapeNameOf(d.shape), el('br'), r.flown ? (r.npc ? '새해 첫날 밤 날림' : dateText(r.flown)) : '보관 중'))));
+  letter.append(el('div', { class: 'sheet-top' }, cv, el('div', {}, who, el('h3', {}, phrase), el('p', {}, shapeNameOf(d.shape), el('br'), r.flown ? dateText(r.flown) : '보관 중', r.flown ? el('br') : '', r.flown ? el('span', { class: 'life' }, lifeText(r.flown)) : ''))));
+  // 응원(불꽃): 다른 사람 풍등에는 보내기, 내 풍등에는 받은 수
+  if (r.flown && (r.sid || !r.me)) letter.append(cheerRow(r));
   const foot = el('div', { class: 'sheet-foot' }, el('button', { class: 'btn navy sm', on: { click: close } }, '닫기'));
   letter.append(foot, plumMark());
   sheet.replaceChildren(letter);
@@ -1372,6 +1503,84 @@ function openSheet(r) {
   return foot;
 }
 const shapeNameOf = (id) => SHAPES.find((s) => s.id === id)?.name ?? '풍등';
+
+/** 남은 시간: 하루 동안 떠 있다가 내려온다 */
+function lifeText(flown) {
+  const left = flown + LIFE_MS - Date.now();
+  if (left <= 0) return '하늘에서 내려왔어요';
+  const h = Math.floor(left / 3600000);
+  const m = Math.floor((left % 3600000) / 60000);
+  return h ? `${h}시간 ${m}분 뒤에 내려와요` : `${m}분 뒤에 내려와요`;
+}
+
+// ── 응원(불꽃)
+const FLAME = '....o.... ...oo.... ...ooo... ..ooooo.. .oooooo.. .oooyooo. oooyyyooo oooyyyyoo .ooyyyoo. ..ooooo.. ...ooo...'.split(' ');
+function flameIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 9 11');
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '22');
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  svg.classList.add('flame-ico');
+  FLAME.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      if (ch === '.') return;
+      const r = document.createElementNS(ns, 'rect');
+      r.setAttribute('x', x);
+      r.setAttribute('y', y);
+      r.setAttribute('width', 1);
+      r.setAttribute('height', 1);
+      r.setAttribute('fill', ch === 'y' ? '#ffe27a' : '#ff7a2e');
+      svg.append(r);
+    }),
+  );
+  return svg;
+}
+const cheeredSet = () => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem('sv_lamp_cheered') || '[]'));
+  } catch {
+    return new Set();
+  }
+};
+function markCheered(key) {
+  const set = cheeredSet();
+  set.add(key);
+  try {
+    localStorage.setItem('sv_lamp_cheered', JSON.stringify([...set].slice(-500)));
+  } catch {}
+}
+function cheerRow(r) {
+  const key = r.sid ? `s${r.sid}` : r.key || r.id;
+  const count = el('b', { class: 'cheer-n' }, '…');
+  let n = 0;
+  const setN = (v) => ((n = v), (count.textContent = String(v)));
+  if (r.sid) fetchCheers([r.sid]).then((m) => setN(m[r.sid] || 0));
+  else setN(0);
+  if (r.me) return el('div', { class: 'cheer-row mine' }, flameIcon(), el('span', {}, '받은 응원'), count);
+  const done = cheeredSet().has(key);
+  const btn = el('button', { class: `btn cheer-btn${done ? ' on' : ''}` }, flameIcon(), el('span', {}, done ? '응원했어요' : '응원하기'), count);
+  btn.disabled = done;
+  btn.onclick = async () => {
+    btn.disabled = true;
+    sfx.sparkle();
+    buzz(25);
+    markCheered(key);
+    btn.classList.add('on');
+    btn.querySelector('span').textContent = '응원했어요';
+    setN(n + 1);
+    const b = btn.getBoundingClientRect();
+    const a = app.getBoundingClientRect();
+    for (let k = 0; k < 6; k++) {
+      const sp = el('i', { class: 'cheer-spark', style: { left: `${b.left - a.left + 24 + k * 7}px`, top: `${b.top - a.top}px`, animationDelay: `${k * 60}ms` } });
+      app.append(sp);
+      setTimeout(() => sp.remove(), 1200);
+    }
+    if (r.sid) cheerLantern(r.sid, deviceId());
+  };
+  return el('div', { class: 'cheer-row' }, btn);
+}
 
 const dateText = (t) => {
   const d = new Date(t);
@@ -1404,7 +1613,8 @@ function startBox() {
     const sc = Math.min(1, 44 / spr.width, 52 / spr.height);
     g.imageSmoothingEnabled = false;
     g.drawImage(spr, Math.round((44 - spr.width * sc) / 2), Math.round((52 - spr.height * sc) / 2), spr.width * sc, spr.height * sc);
-    const item = el('button', { class: 'box-item' }, cv, el('b', {}, r.design.text.on && r.design.text.t ? r.design.text.t : '이름 없는 소원'), el('span', {}, r.flown ? dateText(r.flown) : '보관 중'));
+    const alive = r.flown && Date.now() - r.flown < LIFE_MS;
+    const item = el('button', { class: 'box-item' }, cv, el('b', {}, r.design.text.on && r.design.text.t ? r.design.text.t : '이름 없는 소원'), el('span', {}, r.flown ? (alive ? '하늘에 떠 있어요' : '내려왔어요') : '보관 중'));
     item.onclick = () => openBoxSheet(r);
     grid.append(item);
     requestAnimationFrame(bakeNext);
@@ -1444,13 +1654,14 @@ function openBoxSheet(r) {
           close();
           S.design = sanitizeDesign(JSON.parse(JSON.stringify(r.design)));
           S.editing = r.id;
+          S.refly = r.flown ? r.id : null; // 같은 풍등을 다시 하늘에 (하루 더)
           S.made = r.made;
           S.visited = new Set(STEPS);
           go('done');
         },
       },
     },
-    r.flown ? '다시 보기' : '날리러 가기',
+    r.flown ? '다시 날리기' : '날리러 가기',
   );
   let armed = false;
   const delBtn = el(
@@ -1541,6 +1752,6 @@ async function boot() {
     sizeWishPanel();
   });
   // 개발용
-  window.__lamp = { S, view, go, store, scene: () => scene, newDesign, sanitizeDesign };
+  window.__lamp = { S, view, go, store, scene: () => scene, newDesign, sanitizeDesign, openSheet };
 }
 boot();
