@@ -1,12 +1,12 @@
 // 한지 색과 문양(인주·물감) 색
 
 export const HANJI = [
-  { id: 'ivory', name: '아이보리', hex: '#f4e7c9', group: '단색' },
-  { id: 'dahong', name: '다홍색', hex: '#d64a3a', group: '단색' },
-  { id: 'nam', name: '남색', hex: '#2d4178', group: '단색' },
-  { id: 'cheongrok', name: '청록색', hex: '#2e8a7f', group: '단색' },
-  { id: 'gold', name: '황금색', hex: '#e3b23e', group: '단색' },
-  { id: 'meok', name: '먹색', hex: '#3d3a3c', group: '단색' },
+  { id: 'ivory', name: '아이보리', hex: '#f7eed8', group: '단색' },
+  { id: 'dahong', name: '다홍색', hex: '#e57b6c', group: '단색' },
+  { id: 'nam', name: '남색', hex: '#6b80b5', group: '단색' },
+  { id: 'cheongrok', name: '청록색', hex: '#6db5a6', group: '단색' },
+  { id: 'gold', name: '황금색', hex: '#efca6e', group: '단색' },
+  { id: 'meok', name: '먹색', hex: '#625c5e', group: '단색' },
   // 문양 한지 (바탕색 + 무늬). 무늬는 텍스처 픽셀 단위로 그린다 (pattern 함수)
   { id: 'ipsae', name: '잎새', hex: '#dadcc2', group: '문양', pattern: 'leaves' },
   { id: 'kkotip', name: '꽃잎', hex: '#f8f4f1', group: '문양', pattern: 'petals' },

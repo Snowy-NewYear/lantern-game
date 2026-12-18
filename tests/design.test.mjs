@@ -54,6 +54,6 @@ test('모든 모양: 면마다 텍셀이 있고 꽃·동물 모양이 있다', (
     const g = geometry(s.id);
     const cnt = new Array(g.faceCount).fill(0);
     for (const f of g.face) if (f >= 0) cnt[f]++;
-    assert.ok(cnt.every((c) => c > 100), `${s.id} ${cnt}`);
+    assert.ok(cnt.every((c) => c > 8), `${s.id} ${cnt}`);
   }
 });

@@ -3,7 +3,7 @@
 
 import { geometry, maxTexSize, TEX_S } from './shapes.js';
 import { LanternRenderer } from './render.js';
-import { Skin } from './skin.js';
+import { Skin, TEXT_TS, textCanvas, textLayer } from './skin.js';
 import { scenePixel } from './pixel.js';
 
 export class LanternView {
@@ -34,18 +34,19 @@ export class LanternView {
   place(rect, P) {
     this.P = P;
     const mt = maxTexSize();
-    // 마을 픽셀의 절반 크기가 기본, 자리가 모자라면 줄인다
-    const px = Math.max(0.75, Math.min(P / 2, (rect.h - 6) / (mt.h + 22), (rect.w - 8) / (mt.w + 16)));
+    // 마을 픽셀과 같은 크기가 기본 (풍등 한 칸 = 마을 한 칸), 자리가 모자라면 줄인다
+    const px = Math.max(1, Math.min(P, (rect.h - 6) / (mt.h + 14), (rect.w - 8) / (mt.w + 8)));
     this.px = px;
     const W = Math.max(40, Math.floor(rect.w / px));
     const H = Math.max(40, Math.floor(rect.h / px));
     this.css = { x: Math.round(rect.x + (rect.w - W * px) / 2), y: Math.round(rect.y + (rect.h - H * px)), w: W * px, h: H * px };
     Object.assign(this.canvas.style, { left: `${this.css.x}px`, top: `${this.css.y}px`, width: `${this.css.w}px`, height: `${this.css.h}px` });
+    // 캔버스 속 해상도는 도트의 TEXT_TS배: 풍등 도트는 크게 늘려 그리고, 글자는 그 해상도 그대로 또렷하게
     if (W !== this.W || H !== this.H) {
       this.W = W;
       this.H = H;
-      this.canvas.width = W;
-      this.canvas.height = H;
+      this.canvas.width = W * TEXT_TS;
+      this.canvas.height = H * TEXT_TS;
     }
     this.cx = W / 2;
     this.cy = H - 8; // 바닥(작업대) 자리
@@ -85,7 +86,10 @@ export class LanternView {
     this.skin.build(this.design);
     const img = this.r.render({ shape: this.design.shape, skin: this.skin, mode: this.mode, light: this.light, time: t, reveal: this.reveal });
     const c = this.g2;
-    c.clearRect(0, 0, this.W, this.H);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    c.setTransform(TEXT_TS, 0, 0, TEXT_TS, 0, 0);
+    c.imageSmoothingEnabled = false;
     if (this.light > 0.02) this.drawGlow(c, t, g);
     // 그림자 (바닥)
     if (!this.lift) {
@@ -113,6 +117,15 @@ export class LanternView {
         }
     }
     c.drawImage(this.tmp, this.ox, this.oy);
+    // 소원 글자 (따로 촘촘하게)
+    const L = this.design.text.on && this.design.text.t ? this.skin.textLayer : null;
+    if (L) {
+      const lk = this.light > 0.3 ? 1 : 0;
+      if (this.textCv?.L !== L || this.textCv.lk !== lk) this.textCv = { L, lk, c: textCanvas(L, this.light) };
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.drawImage(this.textCv.c, Math.round((this.ox + L.x) * TEXT_TS), Math.round((this.oy + L.y) * TEXT_TS));
+      c.setTransform(TEXT_TS, 0, 0, TEXT_TS, 0, 0);
+    }
     // 고른 문양: 연한 회색 네모 테두리
     const sm = this.selIdx >= 0 ? this.design.motifs[this.selIdx] : null;
     if (sm) {
@@ -120,10 +133,10 @@ export class LanternView {
       if (b) {
         c.save();
         c.strokeStyle = 'rgba(225,225,225,.95)';
-        c.lineWidth = 1;
-        c.strokeRect(Math.round(b.x0) + 0.5, Math.round(b.y0) + 0.5, Math.round(b.x1 - b.x0), Math.round(b.y1 - b.y0));
+        c.lineWidth = 1 / TEXT_TS;
+        c.strokeRect(Math.round(b.x0) + 0.5 / TEXT_TS, Math.round(b.y0) + 0.5 / TEXT_TS, Math.round(b.x1 - b.x0), Math.round(b.y1 - b.y0));
         c.fillStyle = 'rgba(225,225,225,.95)';
-        for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) c.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
+        for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) c.fillRect(Math.round(x) - 0.67, Math.round(y) - 0.67, 1.33, 1.33);
         c.restore();
       }
     }
@@ -186,76 +199,37 @@ export class LanternView {
   }
 }
 
-/** 작은 풍등 그림 (밤하늘·보관함·모양 고르기용). S = 풍등 한 단위의 픽셀 수 */
+/**
+ * 작은 풍등 그림 (밤하늘·보관함·모양 고르기용).
+ * S = 결과 캔버스에서 풍등 한 단위의 픽셀 수, px = 풍등 도트 한 칸이 결과에서 몇 픽셀인지.
+ * 풍등은 (S/px) 해상도의 도트 그림으로 새로 그리고(줄여서 뭉개지 않는다), px배로 키운다.
+ */
 const spriteR = new LanternRenderer();
 const spriteSkin = new Skin();
-export function lanternSprite(design, { S = 16, light = 1, mode = 'paper', time = 0.3, pad = 0, glow = true } = {}) {
-  const g = geometry(design.shape);
-  spriteSkin.build(design);
-  const img = spriteR.render({ shape: design.shape, skin: spriteSkin, mode, light, time });
-  const full = document.createElement('canvas');
-  full.width = g.W;
-  full.height = g.H;
-  full.getContext('2d').putImageData(img, 0, 0);
-  const k = Math.min(1, S / TEX_S);
-  const w = Math.max(2, Math.round(g.W * k));
-  const h = Math.max(2, Math.round(g.H * k));
-  // 줄인 뒤 다시 또렷한 픽셀로 (반투명 가장자리를 없앤다)
+export function lanternSprite(design, { S = 16, px = 1, light = 1, mode = 'paper', time = 0.3, pad = 0, glow = true, res: fixedRes = 0 } = {}) {
+  px = Math.max(1, Math.round(px));
+  const res = fixedRes || Math.max(6, Math.round(S / px));
+  const g = geometry(design.shape, res);
+  spriteSkin.build(design, res);
+  const img = spriteR.render({ shape: design.shape, res, skin: spriteSkin, mode, light, time });
   const small = document.createElement('canvas');
-  small.width = w;
-  small.height = h;
-  const sg = small.getContext('2d');
-  if (mode === 'frame' && k < 1) {
-    // 뼈대만 그릴 때: 줄여도 가는 대나무가 사라지지 않게, 칸 안에 뼈대가 하나라도 있으면 찍는다
-    const src = img.data;
-    const out = sg.createImageData(w, h);
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const sx0 = Math.floor(x / k);
-        const sy0 = Math.floor(y / k);
-        const sx1 = Math.min(g.W, Math.floor((x + 1) / k));
-        const sy1 = Math.min(g.H, Math.floor((y + 1) / k));
-        let n = 0;
-        let r = 0;
-        let gg = 0;
-        let b = 0;
-        for (let yy = sy0; yy < sy1; yy++)
-          for (let xx = sx0; xx < sx1; xx++) {
-            const o = (yy * g.W + xx) * 4;
-            if (src[o + 3] < 255) continue;
-            n++;
-            r += src[o];
-            gg += src[o + 1];
-            b += src[o + 2];
-          }
-        if (!n) continue;
-        const o = (y * w + x) * 4;
-        out.data[o] = r / n;
-        out.data[o + 1] = gg / n;
-        out.data[o + 2] = b / n;
-        out.data[o + 3] = 255;
-      }
-    sg.putImageData(out, 0, 0);
-  } else {
-  sg.imageSmoothingEnabled = true;
-  sg.imageSmoothingQuality = 'high';
-  sg.drawImage(full, 0, 0, w, h);
-  if (k < 1) {
-    const d = sg.getImageData(0, 0, w, h);
-    for (let i = 3; i < d.data.length; i += 4) {
-      const a = d.data[i];
-      d.data[i] = a >= 110 ? 255 : 0;
-    }
-    sg.putImageData(d, 0, 0);
-  }
-  }
+  small.width = g.W;
+  small.height = g.H;
+  small.getContext('2d').putImageData(img, 0, 0);
   const c = document.createElement('canvas');
-  c.width = w + pad * 2;
-  c.height = h + pad * 2;
+  c.width = g.W * px + pad * 2;
+  c.height = g.H * px + pad * 2;
   const ctx = c.getContext('2d');
-  const baseY = pad + Math.round(g.baseTy * k);
-  if (light > 0.1 && glow && pad > 0) scenePixel.glow(ctx, c.width / 2, baseY - 1.05 * S, S * 1.7, S * 1.6, '#ffb54d', light, [0.06, 0.07, 0.08]);
-  ctx.drawImage(small, pad, pad);
+  const baseY = pad + g.baseTy * px;
+  const U = res * px;
+  if (light > 0.1 && glow && pad > 0) scenePixel.glow(ctx, c.width / 2, baseY - 1.05 * U, U * 1.7, U * 1.6, '#ffb54d', light, [0.06, 0.07, 0.08]);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(small, pad, pad, g.W * px, g.H * px);
+  // 소원 글자: 결과 해상도 그대로
+  if (mode !== 'frame' && design.text.on && design.text.t && px >= 2) {
+    const L = textLayer(design.text, g, res, px);
+    if (L) ctx.drawImage(textCanvas(L, light), Math.round(pad + L.x * px), Math.round(pad + L.y * px));
+  }
   c.anchorY = baseY;
   return c;
 }

@@ -6,7 +6,9 @@
 //   세로 뼈대 x = r·sin(각도), 가로 고리는 위에서 살짝 내려다본 곡선(앞쪽이 아래로 휜다).
 // 직접 그린 모양: 꽃(세워진 꽃잎 5장), 동물(동그란 얼굴 + 귀 두 개).
 
-export const TEX_S = 92;
+// 마을 그림과 같은 도트 크기: 풍등 한 단위 = 28칸 (화면에서 마을 픽셀 한 칸 = 풍등 한 칸)
+export const TEX_S = 28;
+let CUR = TEX_S; // 지금 만드는 해상도 (밤하늘처럼 작게 그릴 때는 더 성기게)
 const ELL = 0.16; // 고리가 휘는 정도 (위에서 내려다보는 정도)
 const D2R = Math.PI / 180;
 
@@ -369,7 +371,7 @@ function lotusGeometry() {
     const v = (dx * nx + dy * ny) * fixN;
     return { u, v };
   };
-  const RIB = 1.9 / TEX_S; // 대나무 살 굵기
+  const RIB = 0.75 / CUR; // 대나무 살 굵기 (한 칸)
   const HOOP = { y: 0.13, r: 0.7, e: 0.09 }; // 꽃잎 밑동 안쪽에 들어가는 크기 (양끝이 삐져나오지 않게)
   const hoopY = (x) => HOOP.y - HOOP.e * Math.sqrt(Math.max(0, 1 - (x / HOOP.r) ** 2));
 
@@ -399,7 +401,7 @@ function lotusGeometry() {
       const su = 1.1 * Math.asin(Math.max(-1, Math.min(1, x / 1.1)));
       const sv = TOP - y;
       const ribLine = onFrame(x, y);
-      if (Math.abs(x) <= HOOP.r && Math.abs(y - hoopY(x)) < 2.2 / TEX_S) return { face: 3, shade: 1, su, sv };
+      if (Math.abs(x) <= HOOP.r && Math.abs(y - hoopY(x)) < 0.8 / CUR) return { face: 3, shade: 1, su, sv };
       // 옆 꽃잎이 앞
       for (const sg of [-1, 1]) {
         const { u, v } = sideUV(sg, x, y);
@@ -437,7 +439,7 @@ function moonGeometry() {
   const inMoon = (x, y) => Math.hypot(x - O.x, y - O.y) <= O.r && Math.hypot(x - I.x, y - I.y) > I.r;
   const DEPTH = 0.12;
   const SEG = 5;
-  const RIB = 1.4 / TEX_S;
+  const RIB = 0.75 / CUR;
   // 뿔 끝 각도 (바깥 원 기준)
   const tips = (() => {
     const res = [];
@@ -579,12 +581,15 @@ const cache = new Map();
  *  W,H / face(Int16, -1 바깥) / shade(Float32) / rib(Uint8: 1 골조, 2 묶은 자리, 3 뒤쪽 고리)
  *  faceBox[f] = {ty0, ty1}  /  text {x0,x1,ty0,ty1}  /  baseTy 바닥 줄  /  burner {tx, ty}
  */
-export function geometry(id) {
-  if (cache.has(id)) return cache.get(id);
+export function geometry(id, res = TEX_S) {
+  const ck = `${id}|${res}`;
+  if (cache.has(ck)) return cache.get(ck);
+  const TEX_S = res; // 이 해상도로 만든다
+  CUR = res;
   const sh = SHAPE_BY_ID[id] ?? SHAPE_BY_ID[DEFAULT_SHAPE];
   const geo = sh.kind === 'sym' ? symGeometry(sh) : sh.kind === 'roof' ? roofGeometry(sh) : sh.kind === 'flower' ? scaled(lotusGeometry(), 1.18) : sh.kind === 'moon' ? moonGeometry() : animalGeometry();
-  const W = Math.ceil(geo.xMax * 2 * TEX_S) + 6;
-  const H = Math.ceil((geo.yMax - geo.yMin) * TEX_S) + 6;
+  const W = Math.ceil(geo.xMax * 2 * TEX_S) + 4;
+  const H = Math.ceil((geo.yMax - geo.yMin) * TEX_S) + 4;
   const x0 = -W / 2 / TEX_S;
   const yTop = geo.yMax + 3 / TEX_S;
   const N = W * H;
@@ -610,40 +615,26 @@ export function geometry(id) {
   const rib = new Uint8Array(N);
   const F = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : face[y * W + x]);
   const noRib = new Set(geo.noRib || []);
+  // 도트 한 칸 굵기: 바깥 테두리 칸 + 이웃 면과 맞닿은 칸 (오른쪽·아래 이웃과 다르면)
   for (let ty = 0; ty < H; ty++)
     for (let tx = 0; tx < W; tx++) {
       const i = ty * W + tx;
       const f = face[i];
       if (f < 0 || noRib.has(f)) continue;
-      const seen = new Set();
-      let edge = false;
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++) {
-          const g = F(tx + dx, ty + dy);
-          if (g !== f) {
-            edge = true;
-            seen.add(g);
-          }
-        }
-      if (!edge) {
-        for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) if (F(tx + dx, ty + dy) < 0) edge = true;
-      }
-      if (!edge) continue;
-      let junction = false;
-      if (seen.size) {
-        const s2 = new Set([f]);
-        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) s2.add(F(tx + dx, ty + dy));
-        junction = s2.size >= 3 + (s2.has(-1) ? 1 : 0) || (s2.has(-1) && s2.size >= 3);
-      }
-      rib[i] = junction ? 2 : 1;
+      const out = F(tx - 1, ty) < 0 || F(tx + 1, ty) < 0 || F(tx, ty - 1) < 0 || F(tx, ty + 1) < 0;
+      const r = F(tx + 1, ty);
+      const d = F(tx, ty + 1);
+      const inner = (r >= 0 && r !== f && !noRib.has(r)) || (d >= 0 && d !== f && !noRib.has(d));
+      if (out || inner) rib[i] = 1;
     }
   for (const i of extraRib) if (!rib[i]) rib[i] = 1;
   // 묶은 자리 (작은 네모 매듭)
   for (const [kx, ky] of geo.knots || []) {
     const cx = Math.round((kx - x0) * TEX_S);
     const cy = Math.round((yTop - ky) * TEX_S);
-    for (let dy = -3; dy <= 3; dy++)
-      for (let dx = -3; dx <= 3; dx++) {
+    const kr = TEX_S >= 20 ? 1 : 0;
+    for (let dy = -kr; dy <= kr; dy++)
+      for (let dx = -kr; dx <= kr; dx++) {
         const xx = cx + dx;
         const yy = cy + dy;
         if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
@@ -660,7 +651,7 @@ export function geometry(id) {
       const y = g.y + g.e * Math.sqrt(Math.max(0, 1 - xn * xn));
       const tx = Math.round((x - x0) * TEX_S);
       const ty = Math.round((yTop - y) * TEX_S);
-      for (const d of [0, 1]) {
+      for (const d of [0]) {
         const yy = ty + d;
         if (tx < 0 || yy < 0 || tx >= W || yy >= H) continue;
         const i = yy * W + tx;
@@ -699,7 +690,7 @@ export function geometry(id) {
     majority.push([...votes.entries()].sort((a, b) => b[1] - a[1])[0][0]);
   }
   // 아주 작은 칸(뼈대 사이 틈)은 버리고, 뼈대 위 텍셀은 가장 가까운 칸을 따른다
-  const keep = sizes.map((n) => n >= 60);
+  const keep = sizes.map((n) => n >= Math.max(3, Math.round(60 * (TEX_S / 92) ** 2)));
   const remap = [];
   let nf = 0;
   sizes.forEach((_, k) => (remap[k] = keep[k] ? nf++ : -1));
@@ -772,7 +763,7 @@ export function geometry(id) {
     baseTy: Math.round(yTop * TEX_S),
     burner: { tx: Math.round(W / 2), ty: Math.round((yTop - geo.burnerY) * TEX_S) },
   };
-  cache.set(id, g);
+  cache.set(ck, g);
   return g;
 }
 

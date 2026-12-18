@@ -317,12 +317,12 @@ function shadeMask(w, h, a, [cr, cg, cb], seed) {
  * 도장 그림 한 장 (32칸 기준, 키우기 전).
  * 반환 { w, h, rgba, cx, cy, sticker } — sticker: 마을 동물처럼 원래 색 그림 (흰 테두리 스티커)
  */
-export function motifSprite(k, rgb, rot = 0) {
-  const key = `${k}|${rgb.join(',')}|${rot}`;
+export function motifSprite(k, rgb, rot = 0, size = GRID) {
+  const key = `${k}|${rgb.join(',')}|${rot}|${size}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
   let out;
   if (isSprite(k)) {
-    const c = rasterizeColor(k, GRID - 4, rot);
+    const c = rasterizeColor(k, Math.max(3, size - (size >= 12 ? 4 : 2)), rot);
     const w = c.w + 4;
     const h = c.h + 4;
     const rgba = new Uint8ClampedArray(w * h * 4);
@@ -344,7 +344,7 @@ export function motifSprite(k, rgb, rot = 0) {
       }
     out = { w, h, rgba, cx: c.cx + 2, cy: c.cy + 2, sticker: true };
   } else {
-    const r = rasterize(k, GRID, rot, 0.3);
+    const r = rasterize(k, size, rot, size < 16 ? 0.24 : 0.3);
     out = { w: r.w, h: r.h, rgba: shadeMask(r.w, r.h, r.a, rgb, k.length * 31 + rot), cx: r.cx, cy: r.cy, sticker: false };
   }
   if (spriteCache.size > 300) spriteCache.clear();
@@ -353,10 +353,10 @@ export function motifSprite(k, rgb, rot = 0) {
 }
 
 /** 테두리 띠 (32칸 기준 높이 약 10칸, 폭 Wb 칸) */
-export function bandSprite(k, rgb, Wb) {
-  const key = `band|${k}|${rgb.join(',')}|${Wb}`;
+export function bandSprite(k, rgb, Wb, h = 0) {
+  const key = `band|${k}|${rgb.join(',')}|${Wb}|${h}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
-  const br = bandRaster(k, MOTIFS[k].line ? BAND_H : bandTile(k).h, Wb);
+  const br = bandRaster(k, h || (MOTIFS[k].line ? BAND_H : bandTile(k).h), Wb);
   const out = { w: Wb, h: br.h, rgba: shadeMask(Wb, br.h, br.a, rgb, k.length * 17), cx: Wb / 2, cy: br.h / 2, sticker: false };
   spriteCache.set(key, out);
   return out;

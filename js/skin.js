@@ -1,7 +1,7 @@
 // 풍등 겉면 텍스처 = 한지 레이어 + 문양 레이어 + 글자 레이어 (각각 따로 만들고 합친다)
 // rgba: 합친 색, a=0이면 한지 없음.  ink: 1=문양/글자(조명을 덜 통과)
 
-import { geometry } from './shapes.js';
+import { geometry, TEX_S } from './shapes.js';
 import { HANJI, HANJI_RGB, INK_RGB, patternAt, rng } from './palette.js';
 import { bandSprite, isBand, motifSprite } from './motifs.js';
 
@@ -45,7 +45,11 @@ const hash = (x, y, s) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 };
 
-export const TEXT_PX = [20, 25, 31];
+// 글자 크기 (풍등 한 단위에 대한 비율). 글자는 풍등 도트보다 3배 촘촘하게 따로 그려 또렷하게 읽힌다
+export const TEXT_U = [0.22, 0.27, 0.33];
+export const TEXT_TS = 3;
+const TEXT_MIN_U = 0.15;
+export const TEXT_PX = TEXT_U.map((u) => u * TEX_S);
 
 /** 앞면에 글자를 쓸 수 있는 상자 (텍스처 px) */
 export function textBox(g) {
@@ -57,11 +61,14 @@ export function textBox(g) {
  * 글자를 줄 나눔·크기 줄이기로 상자 안에 맞춘다.
  * 반환 { lines, px }  (dir='v'면 lines는 세로줄들, 오른쪽→왼쪽 순)
  */
-export function layoutText(measure, text, dir, sizeIdx, boxW, boxH) {
+export function layoutText(measure, text, dir, sizeIdx, boxW, boxH, res = TEX_S) {
+  const maxPx = TEXT_U[sizeIdx] * res;
+  const minPx = TEXT_MIN_U * res;
+  const step = Math.max(0.1, res / 92);
   const t = text.trim();
-  if (!t) return { lines: [], px: TEXT_PX[sizeIdx] };
+  if (!t) return { lines: [], px: maxPx };
   const tryAt = (px, allowSplit) => {
-    const lh = Math.round(px * 1.2);
+    const lh = px * 1.2;
     if (dir === 'v') {
       const perCol = Math.max(1, Math.floor(boxH / lh));
       const cols = [];
@@ -100,11 +107,11 @@ export function layoutText(measure, text, dir, sizeIdx, boxW, boxH) {
     return lines.length * lh <= boxH ? { lines, px, lh } : null;
   };
   for (const split of [false, true])
-    for (let px = TEXT_PX[sizeIdx]; px >= 13; px--) {
+    for (let px = maxPx; px >= minPx; px -= step) {
       const r = tryAt(px, split);
       if (r) return r;
     }
-  return tryAt(13, true) || { lines: [t], px: 13, lh: 16 };
+  return tryAt(minPx, true) || { lines: [t], px: minPx, lh: minPx * 1.2 };
 }
 
 let mctx = null;
@@ -167,8 +174,9 @@ export class Skin {
     this.key = '';
   }
 
-  build(design) {
-    const g = geometry(design.shape);
+  build(design, res = TEX_S) {
+    const g = geometry(design.shape, res);
+    this.res = res;
     const W = g.W;
     const H = g.H;
     if (!this.rgba || this.W !== W || this.H !== H) {
@@ -185,7 +193,7 @@ export class Skin {
     const fib = fiber(W, H);
 
     // ── 한지 레이어
-    const pk = design.shape + design.papers.join(',');
+    const pk = design.shape + res + design.papers.join(',');
     if (pk !== this.paperKey) {
       this.paperKey = pk;
       const P = this.paperL;
@@ -199,7 +207,7 @@ export class Skin {
         const x = i % W;
         const y = (i / W) | 0;
         const pat = HANJI[p].pattern;
-        const [r, gg, b] = (pat && patternAt(pat, x, y, 2)) || HANJI_RGB[p];
+        const [r, gg, b] = (pat && patternAt(pat, x, y, Math.max(0.6, (2 * res) / 92))) || HANJI_RGB[p];
         const fv = fib[i];
         const dark = (r + gg + b) / 3 < 110;
         const k = fv === 1 ? (dark ? 1.18 : 1.05) : fv === 2 ? (dark ? 1.28 : 1.09) : fv === -1 ? 0.93 : 1;
@@ -211,7 +219,7 @@ export class Skin {
     }
 
     // ── 문양 레이어
-    const mk = JSON.stringify(design.motifs) + design.shape;
+    const mk = JSON.stringify(design.motifs) + design.shape + res;
     if (mk !== this.motifKey) {
       this.motifKey = mk;
       this.motifL.fill(0);
@@ -222,12 +230,13 @@ export class Skin {
 
     // ── 글자 레이어
     const t = design.text;
-    const tk = `${t.on ? t.t : ''}|${t.c}|${t.size}|${t.x.toFixed(4)}|${t.y.toFixed(4)}|${t.dir}|${design.shape}`;
+    const tk = `${t.on ? t.t : ''}|${t.c}|${t.size}|${t.x.toFixed(4)}|${t.y.toFixed(4)}|${t.dir}|${design.shape}|${res}`;
     if (tk !== this.textKey) {
       this.textKey = tk;
-      this.textL.fill(0);
       this.textBounds = null;
-      if (t.on && t.t.trim()) this.drawText(t, g, W, H, this.textL);
+      this.textLayer = null;
+      if (t.on && t.t.trim()) this.textLayer = textLayer(t, g, res, TEXT_TS);
+      if (this.textLayer) this.textBounds = this.textLayer.bounds;
     }
 
     const ck = `${this.paperKey}|${this.motifKey}|${this.textKey}`;
@@ -236,7 +245,6 @@ export class Skin {
     const out = this.rgba;
     const P = this.paperL;
     const M = this.motifL;
-    const T = this.textL;
     for (let i = 0; i < W * H; i++) {
       const o = i * 4;
       if (!P[o + 3]) {
@@ -254,12 +262,6 @@ export class Skin {
         gg += (M[o + 1] - gg) * a;
         b += (M[o + 2] - b) * a;
         ink = a > 0.5 ? (M[o + 3] === 254 ? 2 : 1) : 0;
-      }
-      if (T[o + 3]) {
-        r = T[o];
-        gg = T[o + 1];
-        b = T[o + 2];
-        ink = 1;
       }
       out[o] = r;
       out[o + 1] = gg;
@@ -279,7 +281,10 @@ export class Skin {
     const H = g.H;
     const M = this.motifL;
     const rgb = [...(INK_RGB[m.c] ?? INK_RGB[0])];
-    const z = Math.max(1, m.z | 0);
+    // 도장 크기: 풍등 도트 그대로 (크기 단계마다 몇 칸짜리 그림인지)
+    const zi = Math.max(1, Math.min(4, m.z | 0)) - 1;
+    const res = this.res || TEX_S;
+    const z = 1;
     const c = surfaceAt(g, m.x * W, m.y * H);
     const b = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 };
     const put = (i, so, sp) => {
@@ -301,8 +306,8 @@ export class Skin {
       }
     };
     if (isBand(m.k)) {
-      const Wb = 120;
-      const sp = bandSprite(m.k, rgb, Wb);
+      const Wb = Math.max(12, Math.round(res * 1.6));
+      const sp = bandSprite(m.k, rgb, Wb, Math.max(3, Math.round(BAND_H[Math.min(2, zi)] * (res / TEX_S))));
       const half = (sp.h * z) / 2;
       for (let i = 0; i < W * H; i++) {
         if (g.face[i] < 0 || g.noDecor.has(g.face[i])) continue;
@@ -313,7 +318,7 @@ export class Skin {
         put(i, (py * sp.w + px) * 4, sp);
       }
     } else {
-      const sp = motifSprite(m.k, rgb, m.r);
+      const sp = motifSprite(m.k, rgb, m.r, Math.max(4, Math.round(STAMP_PX[zi] * (res / TEX_S))));
       const rx = Math.ceil(sp.w * z) + 4;
       const ry = Math.ceil(sp.h * z) + 4;
       const cx = Math.round(m.x * W);
@@ -331,33 +336,54 @@ export class Skin {
     this.motifBounds[idx] = b.x1 >= b.x0 ? { x0: b.x0, y0: b.y0, x1: b.x1 + 1, y1: b.y1 + 1 } : null;
   }
 
-  drawText(t, g, W, H, T) {
-    const box = textBox(g);
-    const lay = layoutText(measure, t.t, t.dir, t.size, box.w, box.h);
-    if (!lay.lines.length) return;
-    const r = rasterText(lay.lines, lay.px, lay.lh, t.dir);
-    const [cr, cg, cb] = INK_RGB[t.c] ?? INK_RGB[4];
-    let ox = Math.round(t.x * W - r.w / 2);
-    let oy = Math.round(t.y * H - r.h / 2);
-    // 풍등 밖으로 나가지 않게
-    ox = Math.max(box.x0 - 10, Math.min(box.x1 + 10 - r.w, ox));
-    oy = Math.max(box.y0 - 30, Math.min(box.y1 + 30 - r.h, oy));
-    for (let y = 0; y < r.h; y++)
-      for (let x = 0; x < r.w; x++) {
-        if (!r.a[y * r.w + x]) continue;
-        const yy = oy + y;
-        const xx = ox + x;
-        if (yy < 0 || yy >= H || xx < 0 || xx >= W) continue;
-        if (g.noDecor.has(g.face[yy * W + xx])) continue;
-        const o = (yy * W + xx) * 4;
-        T[o] = cr;
-        T[o + 1] = cg;
-        T[o + 2] = cb;
-        T[o + 3] = 255;
-      }
-    this.textBounds = { x0: ox, y0: oy, x1: ox + r.w, y1: oy + r.h, px: lay.px, lines: lay.lines.length };
-  }
 }
+
+/**
+ * 글자 층: 풍등 도트보다 ts배 촘촘한 1비트 그림 (따로 겹쳐 그린다).
+ * 반환 { a, w, h (글자 픽셀), x, y (텍셀), ts, rgb, bounds (텍셀) }
+ */
+export function textLayer(t, g, res, ts) {
+  const box = textBox(g);
+  const lay = layoutText(measure, t.t, t.dir, t.size, box.w, box.h, res);
+  if (!lay.lines.length) return null;
+  const r = rasterText(lay.lines, lay.px * ts, lay.lh * ts, t.dir);
+  const w = r.w / ts;
+  const h = r.h / ts;
+  let x = t.x * g.W - w / 2;
+  let y = t.y * g.H - h / 2;
+  // 풍등 밖으로 나가지 않게
+  const m = res * 0.1;
+  x = Math.max(box.x0 - m, Math.min(box.x1 + m - w, x));
+  y = Math.max(box.y0 - m * 3, Math.min(box.y1 + m * 3 - h, y));
+  x = Math.round(x * ts) / ts;
+  y = Math.round(y * ts) / ts;
+  const rgb = INK_RGB[t.c] ?? INK_RGB[4];
+  return { a: r.a, w: r.w, h: r.h, x, y, ts, rgb, bounds: { x0: x, y0: y, x1: x + w, y1: y + h, px: lay.px, lines: lay.lines.length } };
+}
+
+/** 글자 층을 캔버스로 (색 입혀서). light>0 이면 불빛에 살짝 비친 색 */
+export function textCanvas(L, light = 0) {
+  const c = document.createElement('canvas');
+  c.width = L.w;
+  c.height = L.h;
+  const g = c.getContext('2d');
+  const img = g.createImageData(L.w, L.h);
+  const [r, gg, b] = L.rgb;
+  const k = light > 0.3 ? 0.72 : 1;
+  for (let i = 0; i < L.w * L.h; i++) {
+    if (!L.a[i]) continue;
+    img.data[i * 4] = r * k + (light > 0.3 ? 30 : 0);
+    img.data[i * 4 + 1] = gg * k + (light > 0.3 ? 8 : 0);
+    img.data[i * 4 + 2] = b * k;
+    img.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+/** 도장 크기 단계별 칸 수 (마을 도트 크기 기준) / 테두리 띠 높이 */
+export const STAMP_PX = [8, 11, 15, 20];
+const BAND_H = [4, 6, 8];
 
 /** 텍스처 위치(px)의 표면 좌표. 풍등 밖이면 가장 가까운 안쪽 점 */
 export function surfaceAt(g, fx, fy) {

@@ -1,7 +1,7 @@
 // 풍등 2D 픽셀 렌더러 — 앞면 텍스처(한지·문양·글자)에 모양 음영·대나무 골조·불빛을 입힌다.
 // 결과는 텍스처와 같은 크기의 ImageData (텍셀 1칸 = 그림 1픽셀).
 
-import { geometry } from './shapes.js';
+import { geometry, TEX_S } from './shapes.js';
 
 const BAMBOO = { base: [214, 160, 88], hi: [242, 199, 128], lo: [164, 112, 54], lash: [104, 66, 36], lash2: [150, 104, 60] };
 
@@ -14,7 +14,7 @@ export class LanternRenderer {
    * o: { shape, skin, mode:'frame'|'paper', light(0~1), time, reveal:{face:progress}, outline:true }
    */
   render(o) {
-    const g = geometry(o.shape);
+    const g = geometry(o.shape, o.res || TEX_S);
     const { W, H } = g;
     if (!this.img || this.img.width !== W || this.img.height !== H) this.img = new ImageData(W, H);
     const out = this.img.data;
@@ -171,19 +171,25 @@ export class LanternRenderer {
 
     // ── 바깥 테두리선
     if (o.outline !== false) {
-      const oc = light > 0.3 ? [120, 54, 22, 160] : [52, 36, 34, 130];
+      // 부드러운 테두리: 바로 안쪽 색을 어둡게 (검은 선 대신, 그림 속 색과 어울리게)
       const mark = [];
       for (let ty = 0; ty < H; ty++)
         for (let tx = 0; tx < W; tx++) {
           const p = ty * W + tx;
           if (out[p * 4 + 3] === 255) continue;
-          if ((tx > 0 && out[(p - 1) * 4 + 3] === 255) || (tx < W - 1 && out[(p + 1) * 4 + 3] === 255) || (ty > 0 && out[(p - W) * 4 + 3] === 255) || (ty < H - 1 && out[(p + W) * 4 + 3] === 255)) mark.push(p);
+          let q = -1;
+          if (tx > 0 && out[(p - 1) * 4 + 3] === 255) q = p - 1;
+          else if (tx < W - 1 && out[(p + 1) * 4 + 3] === 255) q = p + 1;
+          else if (ty > 0 && out[(p - W) * 4 + 3] === 255) q = p - W;
+          else if (ty < H - 1 && out[(p + W) * 4 + 3] === 255) q = p + W;
+          if (q >= 0) mark.push([p, q]);
         }
-      for (const p of mark) {
-        out[p * 4] = oc[0];
-        out[p * 4 + 1] = oc[1];
-        out[p * 4 + 2] = oc[2];
-        out[p * 4 + 3] = oc[3];
+      const k = light > 0.3 ? 0.6 : 0.55;
+      for (const [p, q] of mark) {
+        out[p * 4] = out[q * 4] * k + (light > 0.3 ? 20 : 4);
+        out[p * 4 + 1] = out[q * 4 + 1] * k;
+        out[p * 4 + 2] = out[q * 4 + 2] * k + 4;
+        out[p * 4 + 3] = 255;
       }
     }
     return this.img;

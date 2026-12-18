@@ -493,38 +493,66 @@ const cache = new Map();
  * NPC 풍등 그림. h = 풍등 높이(px). 반환 캔버스 (anchorY = 풍등 바닥 줄)
  * pad > 0 이면 둘레에 불빛 번짐을 그린다.
  */
-export function npcArt(key, h, { light = 1, pad = 0 } = {}) {
-  const ck = `${key}|${h}|${light}|${pad}`;
+export function npcArt(key, h, { light = 1, pad = 0, px = 1 } = {}) {
+  const ck = `${key}|${h}|${light}|${pad}|${px}`;
   if (cache.has(ck)) return cache.get(ck);
-  const s = h / 140;
-  const w = Math.ceil(100 * s);
+  // ① 마을 도트 크기로 작게 그린다 (풍등 높이 h/px 칸)
+  px = Math.max(1, Math.round(px));
+  const ah = Math.max(12, Math.round(h / px));
+  const s = ah / 140;
+  const aw = Math.ceil(100 * s) + 2;
+  const ahh = Math.ceil(ah + 6 * s) + 2;
+  const sm = document.createElement('canvas');
+  sm.width = aw;
+  sm.height = ahh;
+  const sg = sm.getContext('2d');
+  sg.save();
+  sg.translate(1, 1 + 2 * s);
+  sg.scale(s, s);
+  lantern(sg, key, light);
+  sg.save();
+  bodyPath(sg);
+  sg.clip();
+  (ART[key] || (() => {}))(sg);
+  sg.restore();
+  finish(sg, key, light);
+  sg.restore();
+  // ② 도트로: 반투명 가장자리를 없애고, 바깥에 한 칸 테두리(한지 테두리 색)
+  const d = sg.getImageData(0, 0, aw, ahh);
+  const A = d.data;
+  const edge = PAL[key].edge;
+  const er = parseInt(edge.slice(1, 3), 16);
+  const eg = parseInt(edge.slice(3, 5), 16);
+  const eb = parseInt(edge.slice(5, 7), 16);
+  for (let i = 3; i < A.length; i += 4) A[i] = A[i] >= 120 ? 255 : 0;
+  const mark = [];
+  for (let y = 0; y < ahh; y++)
+    for (let x = 0; x < aw; x++) {
+      const p = y * aw + x;
+      if (A[p * 4 + 3]) continue;
+      if ((x > 0 && A[(p - 1) * 4 + 3]) || (x < aw - 1 && A[(p + 1) * 4 + 3]) || (y > 0 && A[(p - aw) * 4 + 3]) || (y < ahh - 1 && A[(p + aw) * 4 + 3])) mark.push(p);
+    }
+  for (const p of mark) A.set([er * 0.8, eg * 0.8, eb * 0.8, 255], p * 4);
+  sg.putImageData(d, 0, 0);
+  // ③ px배로 키우고 불빛 번짐
   const c = document.createElement('canvas');
-  c.width = w + pad * 2;
-  c.height = Math.ceil(h + 6 * s) + pad * 2;
+  c.width = aw * px + pad * 2;
+  c.height = ahh * px + pad * 2;
   const g = c.getContext('2d');
   if (pad > 0 && light > 0.1) {
     const cx = c.width / 2;
-    const cy = pad + 80 * s;
-    const R = Math.min(c.width, c.height) / 2 - 1; // 캔버스 안에서 다 사라지게 (네모난 빛 경계 없이)
-    const gr = g.createRadialGradient(cx, cy, 4 * s, cx, Math.min(cy, c.height / 2), R);
+    const cy = pad + 80 * s * px;
+    const R = Math.min(c.width, c.height) / 2 - 1;
+    const gr = g.createRadialGradient(cx, cy, 4 * s * px, cx, Math.min(cy, c.height / 2), R);
     gr.addColorStop(0, `rgba(255,200,110,${0.42 * light})`);
     gr.addColorStop(0.55, `rgba(255,180,90,${0.12 * light})`);
     gr.addColorStop(1, 'rgba(255,180,90,0)');
     g.fillStyle = gr;
     g.fillRect(0, 0, c.width, c.height);
   }
-  g.save();
-  g.translate(pad, pad + 2 * s);
-  g.scale(s, s);
-  lantern(g, key, light);
-  g.save();
-  bodyPath(g);
-  g.clip();
-  (ART[key] || (() => {}))(g);
-  g.restore();
-  finish(g, key, light);
-  g.restore();
-  c.anchorY = pad + Math.round(132 * s);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(sm, pad, pad, aw * px, ahh * px);
+  c.anchorY = pad + Math.round((1 + 2 * s + 132 * s) * px);
   if (cache.size > 200) cache.clear();
   cache.set(ck, c);
   return c;

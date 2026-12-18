@@ -1,7 +1,7 @@
 // 소원 공방 — 화면 흐름과 조작
 // 공방 입장 → 모양 → 한지 → 꾸미기 → 소원 적기 → 완성 → 날리기 → 소원의 밤하늘
 
-import { SHAPES, geometry } from './shapes.js';
+import { SHAPES, geometry, TEX_S } from './shapes.js';
 import { HANJI, INK, hexToRgb, patternAt } from './palette.js';
 import { CATEGORIES, MOTIFS, isBand, isSprite, aspect, thumb } from './motifs.js';
 import { LIMITS, changeShape, hasAnyPaper, newDesign, sanitizeDesign, uid } from './design.js';
@@ -72,14 +72,15 @@ const DEMO = (() => {
   d.papers = d.papers.map(() => 0); // 아이보리 한지
   const g = geometry('square');
   const H = g.H;
-  const mid = (g.faceBox[2].ty0 + g.faceBox[2].ty1) / 2 / H; // 가운데 단
+  const tb = g.text;
+  const mid = (tb.ty0 + tb.ty1) / 2 / H; // 글자 자리 (가운데 단)
   d.motifs = [
-    { id: 'd1', k: 'bd_flower', x: 0.5, y: (g.faceBox[2].ty0 + 12) / H, z: 1, r: 0, c: 0 },
-    { id: 'd2', k: 'bd_flower', x: 0.5, y: (g.faceBox[2].ty1 - 8) / H, z: 1, r: 0, c: 0 },
-    { id: 'd3', k: 'plum', x: 0.3, y: (g.faceBox[0].ty0 + g.faceBox[0].ty1) / 2 / H + 0.02, z: 1, r: 0, c: 0 },
-    { id: 'd4', k: 'plum', x: 0.7, y: (g.faceBox[1].ty0 + g.faceBox[1].ty1) / 2 / H + 0.02, z: 1, r: 0, c: 0 },
-    { id: 'd5', k: 'plum', x: 0.3, y: (g.faceBox[4].ty0 + g.faceBox[4].ty1) / 2 / H - 0.01, z: 1, r: 0, c: 0 },
-    { id: 'd6', k: 'plum', x: 0.7, y: (g.faceBox[5].ty0 + g.faceBox[5].ty1) / 2 / H - 0.01, z: 1, r: 0, c: 0 },
+    { id: 'd1', k: 'bd_flower', x: 0.5, y: tb.ty0 / H - 0.02, z: 1, r: 0, c: 0 },
+    { id: 'd2', k: 'bd_flower', x: 0.5, y: tb.ty1 / H + 0.03, z: 1, r: 0, c: 0 },
+    { id: 'd3', k: 'plum', x: 0.3, y: 0.24, z: 2, r: 0, c: 0 },
+    { id: 'd4', k: 'plum', x: 0.7, y: 0.24, z: 2, r: 0, c: 0 },
+    { id: 'd5', k: 'plum', x: 0.3, y: 0.8, z: 2, r: 0, c: 0 },
+    { id: 'd6', k: 'plum', x: 0.7, y: 0.8, z: 2, r: 0, c: 0 },
   ];
   d.text = { t: '우리 가족 모두 행복하게 해주세요', on: true, c: 4, size: 1, x: 0.5, y: mid, dir: 'h' };
   return sanitizeDesign({ ...d, v: 2 });
@@ -576,7 +577,12 @@ const shapeThumbs = {};
 function trayShape() {
   const grid = el('div', { class: 'shapes' });
   for (const sh of SHAPES) {
-    if (!shapeThumbs[sh.id]) shapeThumbs[sh.id] = lanternSprite(newDesign(sh.id), { S: 19, light: 0, mode: 'frame' });
+    if (!shapeThumbs[sh.id]) {
+      // 뼈대 그림을 미리보기 칸(48×50)에 맞는 해상도로 새로 그린다 (줄이지 않으니 뼈대가 빠지지 않는다)
+      const g0 = geometry(sh.id);
+      const fit = Math.max(8, Math.floor(Math.min(46 / (g0.W / TEX_S), 48 / (g0.H / TEX_S))));
+      shapeThumbs[sh.id] = lanternSprite(newDesign(sh.id), { res: fit, px: 1, light: 0, mode: 'frame' });
+    }
     const cv = el('canvas');
     const src = shapeThumbs[sh.id];
     cv.width = 48;
@@ -1184,7 +1190,7 @@ canvas.addEventListener('pointerdown', (e) => {
     if (hit && b) {
       const W = view.skin.W;
       const tx = hit.tx;
-      if (tx >= b.x0 - 6 && tx <= b.x1 + 6 && hit.ty >= b.y0 - 6 && hit.ty <= b.y1 + 6) {
+      if (tx >= b.x0 - 2 && tx <= b.x1 + 2 && hit.ty >= b.y0 - 2 && hit.ty <= b.y1 + 2) {
         drag = { kind: 'text', dx: tx / W - S.design.text.x, dy: hit.ty / view.skin.H - S.design.text.y, snapped: false };
       }
     }
@@ -1499,7 +1505,7 @@ function openSheet(r) {
   fiberBg();
   const sheet = $('#sheet');
   const d = r.design;
-  const spr = r.art ? npcArt(r.art, 140, { light: 1 }) : lanternSprite(d, { S: 38, light: r.flown ? 1 : 0, angle: 0.5, elev: 0.16, pad: 0 });
+  const spr = r.art ? npcArt(r.art, 140, { light: 1, px: 2 }) : lanternSprite(d, { S: 40, px: 2, light: r.flown ? 1 : 0, pad: 0 });
   const cv = el('canvas');
   cv.width = 128;
   cv.height = 150;
@@ -1626,7 +1632,7 @@ function startBox() {
   const bakeNext = () => {
     if (scene !== sk || i >= list.length) return;
     const r = list[i++];
-    const spr = lanternSprite(r.design, { S: 13, light: r.flown ? 1 : 0, angle: 0.5, elev: 0.16, pad: 4 });
+    const spr = lanternSprite(r.design, { S: 30, px: 2, light: r.flown ? 1 : 0, pad: 4 });
     const cv = el('canvas');
     cv.width = 44;
     cv.height = 52;
@@ -1774,7 +1780,7 @@ function startNpcAdmin() {
     if (S.screen !== 'npcadmin') return;
     const note = el('div', { class: 'npc-note' }, S.admin?.online ? '고친 내용은 모든 사람의 밤하늘에 보여요.' : '서버에 연결되지 않았어요 · 이 기기에서만 바뀌어요.');
     const cards = npcList(npcOverrides).map((n) => {
-      const spr = npcArt(n.key, 56);
+      const spr = npcArt(n.key, 56, { px: 1 });
       const cv = el('canvas');
       cv.width = 56;
       cv.height = 60;
