@@ -3,7 +3,7 @@
 
 import { geometry, TEX_S } from './shapes.js';
 import { HANJI, HANJI_RGB, INK_RGB, patternAt, rng } from './palette.js';
-import { bandSprite, isBand, isPix, motifSprite, pixMain, pixSprite } from './motifs.js';
+import { bandSprite, isBand, isPix, motifSprite, pixBand, pixMain, pixScale, pixSprite } from './motifs.js';
 
 const fiberCache = new Map();
 
@@ -329,19 +329,22 @@ export class Skin {
     };
     if (isBand(m.k)) {
       const Wb = Math.max(12, Math.round(res * 1.6));
-      const sp = bandSprite(m.k, rgb, Wb, Math.max(3, Math.round(BAND_H[Math.min(2, zi)] * (res / TEX_S))));
+      const sp = isPix(m.k)
+        ? pixBand(m.k, pixMain(m.k, m.c), Wb, res >= TEX_S ? pixScale(m.k, zi) : pixScale(m.k, zi) * (res / TEX_S))
+        : bandSprite(m.k, rgb, Wb, Math.max(3, Math.round(BAND_H[Math.min(2, zi)] * (res / TEX_S))));
+      const Wb2 = sp.w;
       const half = (sp.h * z) / 2;
       for (let i = 0; i < W * H; i++) {
         if (g.face[i] < 0 || g.noDecor.has(g.face[i])) continue;
         const dv = g.sv[i] - c.sv;
         if (dv < -half || dv >= half) continue;
         const py = Math.floor(dv / z + sp.h / 2);
-        const px = ((Math.floor((g.su[i] - c.su) / z) % Wb) + Wb) % Wb;
+        const px = ((Math.floor((g.su[i] - c.su) / z) % Wb2) + Wb2) % Wb2;
         put(i, (py * sp.w + px) * 4, sp);
       }
     } else {
       const sp = isPix(m.k)
-        ? pixSprite(m.k, pixMain(m.k, m.c), m.r, [0.5, 0.75, 1, 2][zi] * (res / TEX_S))
+        ? pixSprite(m.k, pixMain(m.k, m.c), m.r, pixScale(m.k, zi) * (res / TEX_S))
         : motifSprite(m.k, rgb, m.r, Math.max(4, Math.round(STAMP_PX[zi] * (res / TEX_S))));
       const rx = Math.ceil(sp.w * z) + 4;
       const ry = Math.ceil(sp.h * z) + 4;

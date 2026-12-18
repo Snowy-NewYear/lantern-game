@@ -4,7 +4,7 @@
 import { trimPad } from './trim.js';
 import { SHAPES, geometry, TEX_S } from './shapes.js';
 import { HANJI, INK, hexToRgb, patternAt } from './palette.js';
-import { CATEGORIES, MOTIFS, isBand, isPix, isSprite, aspect, thumb } from './motifs.js';
+import { CATEGORIES, MOTIFS, isBand, isPix, isSprite, aspect, pixMain, thumb } from './motifs.js';
 import { LIMITS, changeShape, hasAnyPaper, newDesign, sanitizeDesign, uid } from './design.js';
 import { LanternView, lanternSprite } from './view.js';
 import { drawDesk, drawWindowSnow, drawWorkshop, makeFlakes, drawSkyBand, makeStars, drawStars, drawSnow } from './scenes.js';
@@ -76,12 +76,12 @@ const DEMO = (() => {
   const tb = g.text;
   const mid = (tb.ty0 + tb.ty1) / 2 / H; // 글자 자리 (가운데 단)
   d.motifs = [
-    { id: 'd1', k: 'bd_cloud', x: 0.5, y: tb.ty0 / H - 0.03, z: 1, r: 0, c: 5 },
-    { id: 'd2', k: 'bd_cloud', x: 0.5, y: tb.ty1 / H + 0.04, z: 1, r: 0, c: 5 },
-    { id: 'd3', k: 'c_blossom', x: 0.28, y: 0.22, z: 3, r: 0, c: 5 },
-    { id: 'd4', k: 'c_kite', x: 0.72, y: 0.22, z: 2, r: 0, c: 0 },
-    { id: 'd5', k: 'c_rabbit', x: 0.3, y: 0.8, z: 2, r: 0, c: 7 },
-    { id: 'd6', k: 'c_blossom', x: 0.72, y: 0.82, z: 3, r: 0, c: 5 },
+    { id: 'd1', k: 'bd_fan1', x: 0.5, y: tb.ty0 / H - 0.03, z: 1, r: 0, c: MOTIFS.bd_fan1.ink },
+    { id: 'd2', k: 'bd_fan1', x: 0.5, y: tb.ty1 / H + 0.04, z: 1, r: 0, c: MOTIFS.bd_fan1.ink },
+    { id: 'd3', k: 'plum', x: 0.28, y: 0.22, z: 3, r: 0, c: MOTIFS.plum.ink },
+    { id: 'd4', k: 'star', x: 0.72, y: 0.22, z: 3, r: 0, c: MOTIFS.star.ink },
+    { id: 'd5', k: 'z_rabbit', x: 0.3, y: 0.82, z: 3, r: 0, c: MOTIFS.z_rabbit.ink },
+    { id: 'd6', k: 'plum', x: 0.72, y: 0.82, z: 3, r: 0, c: MOTIFS.plum.ink },
   ];
   d.text = { t: '우리 가족 모두 행복하게 해주세요', on: true, c: 4, size: 1, x: 0.5, y: mid, dir: 'h' };
   return sanitizeDesign({ ...d, v: 2 });
@@ -97,7 +97,7 @@ const S = {
   made: Date.now(),
   paperColor: 0,
   paperTool: 'stick',
-  cat: 'cute',
+  cat: 'nature',
   sel: null, // 고른 문양 id
   hist: [],
   draft: null,
@@ -579,17 +579,20 @@ function trayShape() {
   const grid = el('div', { class: 'shapes' });
   for (const sh of SHAPES) {
     if (!shapeThumbs[sh.id]) {
-      // 뼈대 그림을 미리보기 칸(48×50)에 맞는 해상도로 새로 그린다 (줄이지 않으니 뼈대가 빠지지 않는다)
-      const g0 = geometry(sh.id);
-      const tp = trimPad(TEX_S);
-      const fit = Math.max(8, Math.floor(Math.min(50 / ((g0.W + tp.x * 2) / TEX_S), 60 / ((g0.H + tp.t + tp.b) / TEX_S))));
-      shapeThumbs[sh.id] = lanternSprite(newDesign(sh.id), { res: fit, px: 1, light: 0, mode: 'frame' });
+      // 뼈대 그림을 미리보기 칸(48×50)에 술까지 다 들어가는 해상도로 새로 그린다 (줄이지 않으니 뼈대가 빠지지 않는다)
+      let res = 20;
+      let spr = null;
+      for (; res >= 8; res--) {
+        spr = lanternSprite(newDesign(sh.id), { res, px: 1, light: 0, mode: 'frame' });
+        if (spr.width <= 48 && spr.height <= 50) break;
+      }
+      shapeThumbs[sh.id] = spr;
     }
     const cv = el('canvas');
     const src = shapeThumbs[sh.id];
     cv.width = 48;
     cv.height = 50;
-    cv.getContext('2d').drawImage(src, Math.round((48 - src.width) / 2), Math.round(50 - src.height));
+    cv.getContext('2d').drawImage(src, Math.round((48 - src.width) / 2), Math.round((50 - src.height) / 2));
     const b = el('button', { class: `shape-card ${S.design.shape === sh.id ? 'on' : ''}`, 'aria-label': `${sh.name}: ${sh.desc}` }, cv, el('span', {}, sh.name));
     b.onclick = () => {
       if (S.design.shape === sh.id) return;
@@ -741,6 +744,7 @@ function trayDecor() {
     const tabBox = el('div', { class: 'tabs grow' });
     for (const c of CATEGORIES)
       tabBox.append(el('button', { class: `mini ${S.cat === c.id ? 'on' : ''}`, on: { click: () => ((S.cat = c.id), sfx.tap(), trayDecor()) } }, c.name));
+    requestAnimationFrame(() => tabBox.querySelector('.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
     inner.append(el('div', { class: 'row' }, tabBox));
   } else {
     const inks = el('div', { class: 'inks', style: { flexWrap: 'nowrap', gap: '4px' } });
@@ -856,14 +860,18 @@ function placeMotif(k, btn) {
     const bad = (uu, vv) => { const f = g.face[Math.round(vv * g.H) * g.W + Math.round(uu * g.W)]; return f < 0 || g.noDecor.has(f); };
     for (let k2 = 0; k2 < 8 && bad(u, v); k2++) (u += (0.5 - u) * 0.35), (v += ((top + span * 0.5) / g.H - v) * 0.35);
   }
-  // 문양 색: 동화 그림은 원래 색, 도장·띠는 그 자리 한지 색에 어울리는 먹색으로
+  // 문양 색: 그림 원래 파스텔 색. 다만 그 자리 한지와 색이 너무 비슷하면 어울리는 먹색으로
   let c0 = MOTIFS[k].ink;
-  if (!isPix(k) && !isSprite(k)) {
+  if (!MOTIFS[k].fixed && !isSprite(k)) {
     const f = g.face[Math.round(Math.max(0.04, Math.min(0.96, v)) * g.H) * g.W + Math.round(u * g.W)];
     const p = f >= 0 ? S.design.papers[f] : -1;
-    if (p >= 0 && HARMONY[p] !== undefined) c0 = HARMONY[p];
+    if (p >= 0 && HARMONY[p] !== undefined) {
+      const pc = hexToRgb(HANJI[p].hex);
+      const mc = pixMain(k, c0);
+      if (Math.hypot(pc[0] - mc[0], pc[1] - mc[1], pc[2] - mc[2]) < 70) c0 = HARMONY[p];
+    }
   }
-  const m = { id: uid(), k, x: u, y: Math.max(0.04, Math.min(0.96, v)), z: isPix(k) ? 3 : aspect(k).h < 0.6 && !band ? 2 : 1, r: 0, c: c0 };
+  const m = { id: uid(), k, x: u, y: Math.max(0.04, Math.min(0.96, v)), z: band ? 1 : 3, r: 0, c: c0 };
   const target = view.projectUV(u, m.y);
   const [tx, ty] = view.toClient(target.x, target.y);
   const finish = () => {

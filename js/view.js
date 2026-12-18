@@ -231,9 +231,15 @@ export function lanternSprite(design, { S = 16, px = 1, light = 1, mode = 'paper
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(small, pad, pad, img.width * px, img.height * px);
   // 소원 글자: 결과 해상도 그대로
-  if (mode !== 'frame' && design.text.on && design.text.t && px >= 2) {
-    const L = textLayer(design.text, g, res, px);
-    if (L) ctx.drawImage(textCanvas(L, light), Math.round(pad + (L.x + pd.x) * px), Math.round(pad + (L.y + pd.t) * px));
+  if (mode !== 'frame' && design.text.on && design.text.t && res * px >= 20) {
+    const ts = Math.max(2, px);
+    const L = textLayer(design.text, g, res, ts);
+    if (L) {
+      const tc = textCanvas(L, light);
+      ctx.imageSmoothingEnabled = ts !== px;
+      ctx.drawImage(tc, Math.round(pad + (L.x + pd.x) * px), Math.round(pad + (L.y + pd.t) * px), (tc.width * px) / ts, (tc.height * px) / ts);
+      ctx.imageSmoothingEnabled = false;
+    }
   }
   c.anchorY = baseY;
   return c;

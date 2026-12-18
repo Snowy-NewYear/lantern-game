@@ -40,12 +40,12 @@ test('모양을 바꿔도 한 가지 색으로 붙인 한지는 유지된다', (
   assert.ok(e.papers.every((p) => p === 3));
 });
 
-test('마을 12지 동물이 문양 목록에 모두 있다', async () => {
+test('마을 12지 동물이 문양 목록에 모두 있고, 목록의 문양은 모두 도트 그림이 있다', async () => {
   const { CATEGORIES, MOTIFS } = await import('../js/motifs.js');
   const animals = CATEGORIES.find((c) => c.id === 'animal').items;
-  assert.equal(animals.length, 12);
-  for (const k of animals) assert.ok(MOTIFS[k]?.sprite, k);
-  for (const k of ['magpie', 'crane', 'butterfly']) assert.equal(MOTIFS[k], undefined);
+  for (const a of ['mouse', 'cow', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'chicken', 'dog', 'pig']) assert.ok(animals.includes(`z_${a}`), a);
+  for (const c of CATEGORIES) for (const k of c.items) assert.ok(MOTIFS[k]?.pix, k);
+  assert.ok(!CATEGORIES.some((c) => c.id === 'cute'));
 });
 
 test('모든 모양: 면마다 텍셀이 있고 꽃·동물 모양이 있다', () => {

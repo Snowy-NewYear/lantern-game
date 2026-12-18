@@ -406,6 +406,10 @@ button:disabled {
   gap: 3px;
   overflow-x: auto;
   scrollbar-width: none;
+  /* 탭이 더 있다는 표시: 오른쪽 끝을 흐리게 */
+  -webkit-mask-image: linear-gradient(to right, #000 86%, transparent);
+  mask-image: linear-gradient(to right, #000 86%, transparent);
+  padding-right: 18px;
 }
 .tabs::-webkit-scrollbar {
   display: none;

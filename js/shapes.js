@@ -91,7 +91,7 @@ export const SHAPES = [
     profile: [[1, 0, 'sharp'], [1, 1.3, 'sharp']],
     meridians: [-90, -30, 30, 90],
     faceted: true,
-    rings: [0, 0.65, 1.3],
+    rings: [0, 1.02, 1.3], // 기둥은 바닥까지 곧게, 가로 고리는 처마 바로 아래 하나
     lid: false,
   },
   {
@@ -303,7 +303,8 @@ function roofGeometry(sh) {
           const a = (mer[col] + mer[col + 1]) / 2;
           let shade = 0.82 + 0.3 * Math.cos(a - lightA) + 0.12 * (1 - t);
           if (fascia) shade *= 0.62;
-          return { face: roofFace0 + col, shade, su: arcU(xn, r), sv: -(1 - t) * 1.2 - (fascia ? 0 : 0) };
+          // 표면 세로 좌표: 벽 꼭대기(0)에서 위로 갈수록 작아진다 (처마 → 용마루). 그래야 지붕 위 그림이 바로 선다
+          return { face: roofFace0 + col, shade, su: arcU(xn, r), sv: -0.04 - t * 1.5 };
         }
       }
       return wall.at(x, y);

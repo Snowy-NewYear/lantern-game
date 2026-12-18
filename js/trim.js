@@ -105,7 +105,7 @@ export function drawTrim(out, W2, H2, g, o) {
 
   // ── 부품
   /** 금테 받침/고리: 위에서 본 타원(cx,cy,a,e) + 앞쪽 띠 두께 h */
-  const collar = (cx, cy, a, e, h, open = false) => {
+  const collar = (cx, cy, a, e, h, open = false, bandOnly = false) => {
     a = Math.max(1.5, a);
     for (let y = Math.floor(cy - e - 1); y <= Math.ceil(cy + e + h + 1); y++)
       for (let x = Math.floor(cx - a - 1); x <= Math.ceil(cx + a + 1); x++) {
@@ -115,6 +115,7 @@ export function drawTrim(out, W2, H2, g, o) {
         if (Math.abs(xn) > 1) continue;
         const arc = e * Math.sqrt(1 - xn * xn);
         if (yy < cy - arc - 0.5 || yy > cy + arc + h + 0.5) continue;
+        if (bandOnly && yy <= cy + arc - 0.5) continue; // 밑받침: 바닥판(위에서 본 면)은 몸통에 가려 안 보인다
         let c;
         if (yy <= cy + arc - 0.5 && e >= 1.2) {
           const ia = a - Math.max(1.2, 1.6 * s);
@@ -247,14 +248,14 @@ export function drawTrim(out, W2, H2, g, o) {
       const a = id === 'diamond' ? Math.max(u(4), halfAt(botTy - 1) + 1) : u(id === 'flower' ? 8 : 7);
       const cx = X(midAt(botTy - u(1)));
       const e = e16(a);
-      return [cx, collar(cx, Y(botTy) - e + 0.5, a, e, u(id === 'flower' ? 3 : 2))];
+      return [cx, collar(cx, Y(botTy) - e + 0.5, a, e, u(id === 'flower' ? 3 : 2), false, true)];
     }
     const e0 = e16(halfAt(botTy));
     const tyA = botTy - Math.round(e0) - 1;
     const a = halfAt(tyA) + (id === 'round' ? -u(8) : 0.5);
     const e = e16(a);
     const cx = X(midAt(tyA));
-    return [cx, collar(cx, Y(botTy) - e + 0.5, a, e, u(id === 'round' ? 4 : 3))];
+    return [cx, collar(cx, Y(botTy) - e + 0.5, a, e, u(id === 'round' ? 4 : 3), false, true)];
   };
 
   // 위 장식

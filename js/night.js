@@ -109,7 +109,7 @@ export class FlyScene {
     this.bgLanterns = this.others.slice(0, 14).map((o, i) => {
       const depth = 0.4 + r() * 0.5;
       const K = this.hi ? Math.max(1, Math.round(this.hi.width / this.c.width)) : 1;
-      return { spr: lanternSprite(o.design, { S: Math.round((6 + depth * 6) * 0.8 * K), px: K, light: 1, pad: 6 * K }), x: r() * W, y: this.worldH - H * (1.05 + r() * 1.1), depth, p: r() * 6, v: 0.6 + r() };
+      return { spr: lanternSprite(o.design, { S: Math.round((6 + depth * 6) * 0.8 * K), px: 1, light: 1, pad: 6 * K }), x: r() * W, y: this.worldH - H * (1.05 + r() * 1.1), depth, p: r() * 6, v: 0.6 + r() };
     });
     this.lx = W / 2;
     this.ly = this.ground - 36;
@@ -234,7 +234,7 @@ export class FlyScene {
     const key = `${Sq}|${Math.round(lit * 16)}|${lit > 0.2 ? Math.floor(t * 6) % 3 : 0}`;
     if (!this.sprites[key]) {
       if (Object.keys(this.sprites).length > 40) this.sprites = {};
-      this.sprites[key] = lanternSprite(this.design, { S: Sq, px: K, light: lit, time: t, pad: Math.round(18 * K) });
+      this.sprites[key] = lanternSprite(this.design, { S: Sq, px: 1, light: lit, time: t, pad: Math.round(18 * K) });
     }
     const spr = this.sprites[key];
     const lyScreen = (held ? gy - 36 : this.ly - cam) * K;
@@ -411,7 +411,8 @@ export class SkyScene {
       const it = this.queue.shift();
       const S = Math.round(it.S * it.depth * K);
       // 마을 사람(NPC) 풍등은 직접 그린 그림
-      it.spr = it.rec.art ? npcArt(it.rec.art, Math.round(S * 2.3), { pad: Math.round(S * 1.1), px: K }) : lanternSprite(it.rec.design, { S, px: K, light: 1, pad: Math.round(S * 1.1) });
+      // 화면 해상도 그대로 그린다 (마을 도트로 키우면 그림이 뭉개져서)
+      it.spr = it.rec.art ? npcArt(it.rec.art, Math.round(S * 2.3), { pad: Math.round(S * 1.1), px: 1 }) : lanternSprite(it.rec.design, { S, px: 1, light: 1, pad: Math.round(S * 1.1) });
     }
   }
 

@@ -317,50 +317,5 @@ ART = {
     ]),
 }
 
-def clean(rows):
-    w = max(len(r) for r in rows)
-    return [r.ljust(w).replace('.', ' ') for r in rows]
-
-out = {}
-for k, (name, main, rows) in ART.items():
-    rows = clean(rows)
-    for r in rows:
-        for ch in r:
-            assert ch == ' ' or ch in PAL or ch in '*+-', (k, ch)
-    out[k] = {'name': name, 'main': PAL[main] if main in PAL else main, 'rows': rows}
-
-js = ('// 자동 생성: tools/cute_art.py — 동화풍 도트 그림 (한지에 그려 넣는 그림)\n'
-      '// rows: 한 글자 = 한 칸, PAL 색. * + - = 고른 색(보통·밝게·어둡게)\n'
-      f'export const CUTE_PAL = {json.dumps({k: list(v) for k, v in PAL.items()})};\n'
-      f'export const CUTE = {json.dumps(out, ensure_ascii=False, indent=0)};\n')
-open('js/cute-art.js', 'w').write(js)
-print('ok', len(out))
-
-if len(sys.argv) > 1:
-    from PIL import Image
-    S = 8
-    W = 1400
-    x = y = 10
-    rowh = 0
-    img = Image.new('RGB', (W, 700), (246, 238, 220))
-    for k, v in out.items():
-        rows = v['rows']
-        m = v['main']
-        lt = tuple(min(255, int(c + (255 - c) * 0.45)) for c in m)
-        dk = tuple(int(c * 0.72) for c in m)
-        w, h = len(rows[0]), len(rows)
-        if x + w * S > W:
-            x = 10
-            y += rowh + 12
-            rowh = 0
-        for j, r in enumerate(rows):
-            for i, ch in enumerate(r):
-                if ch == ' ':
-                    continue
-                c = m if ch == '*' else lt if ch == '+' else dk if ch == '-' else PAL[ch]
-                for a in range(S):
-                    for b in range(S):
-                        img.putpixel((x + i * S + a, y + j * S + b), tuple(int(t) for t in c))
-        x += w * S + 14
-        rowh = max(rowh, h * S)
-    img.crop((0, 0, W, y + rowh + 10)).save(sys.argv[1])
+if __name__ == '__main__':
+    print('tools/sticker_art.py 를 실행하세요 (이 파일은 동화 그림 원본)')

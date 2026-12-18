@@ -5,18 +5,17 @@ Object.assign(MASKS, EXTRA_MASKS); // 설날 문양 (눈송이·방울·댕기·
 // 테두리 문양은 둘레를 따라 한 바퀴 이어지는 띠.
 
 import { MASKS } from './motif-data.js';
-import { CUTE, CUTE_PAL } from './cute-art.js';
+import { CUTE } from './cute-art.js';
 import { INK, INK_RGB } from './palette.js';
 
 export const CATEGORIES = [
-  { id: 'cute', name: '동화', items: ['c_snowman', 'c_kite', 'c_cat', 'c_rabbit', 'c_goldfish', 'c_hill', 'c_tree', 'c_house', 'c_blossom', 'c_cloud', 'c_snowflake', 'c_star', 'c_heart', 'c_paw', 'c_knot', 'c_pouch', 'c_tal', 'c_tteokguk', 'c_cheese', 'c_beads', 'c_book', 'c_letter', 'c_tea', 'c_net'] },
-  { id: 'nature', name: '자연', items: ['sun', 'moon', 'star', 'mountain', 'cloud', 'wave'] },
-  { id: 'plant', name: '식물', items: ['plum', 'orchid', 'chrysanthemum', 'bamboo', 'mugunghwa', 'lotus', 'pine', 'ginkgo'] },
-  { id: 'animal', name: '동물', items: ['z_mouse', 'z_cow', 'z_tiger', 'z_rabbit', 'z_dragon', 'z_snake', 'z_horse', 'z_sheep', 'z_monkey', 'z_chicken', 'z_dog', 'z_pig'] },
-  { id: 'trad', name: '전통', items: ['pouch', 'bangpae', 'knot', 'bok', 'em_su', 'em_guk', 'em_dang', 'em_maedeup'] },
-  { id: 'seol', name: '설날', items: ['snowflake', 'bell', 'daenggi', 'fish', 'tteokguk', 'book'] },
-  { id: 'border', name: '테두리', items: ['bd_fan1', 'bd_fan2', 'bd_fan3', 'bd_fan4', 'bd_vine', 'bd_cloud', 'bd_lattice', 'bd_geo', 'bd_flower', 'bd_wave'] },
-  { id: 'knotband', name: '매듭', items: ['bd_knot1', 'bd_knot2', 'bd_knot3', 'bd_knot4', 'bd_knot5'] },
+  { id: 'nature', name: '자연', items: ['bamboo', 'plum_branch', 'pine', 'willow', 'rock', 'mountain', 'waterfall', 'cloud', 'sun', 'moon', 'pavilion', 'landscape', 'wave'] },
+  { id: 'plant', name: '식물·꽃', items: ['lotus', 'plum', 'camellia', 'chrysanthemum', 'orchid', 'cherry', 'lotus_leaf', 'mushroom', 'maple', 'peach', 'mugunghwa', 'ginkgo'] },
+  { id: 'animal', name: '동물', items: ['z_rabbit', 'z_tiger', 'z_dragon', 'crane', 'magpie', 'butterfly', 'fish', 'turtle', 'phoenix', 'sparrow', 'z_mouse', 'z_cow', 'z_snake', 'z_horse', 'z_sheep', 'z_monkey', 'z_chicken', 'z_dog', 'z_pig'] },
+  { id: 'trad', name: '전통 문양', items: ['dancheong', 'cloudp', 'sipjang', 'taegeuk', 'em_maedeup', 'bd_flower', 'em_su', 'changho', 'em_guk', 'em_dang', 'knot'] },
+  { id: 'seol', name: '설날', items: ['pouch', 'yut', 'tteokguk', 'magpie_tiger', 'hanbok', 'gat', 'bangpae', 'c_kite', 'norigae', 'yeopjeon', 'bok', 'moonjar', 'fan', 'c_house', 'pavilion', 'bell', 'daenggi', 'book'] },
+  { id: 'sky', name: '계절·천체', items: ['snowflake', 'constellation', 'moon', 'sun', 'cloud', 'star'] },
+  { id: 'border', name: '테두리·장식', items: ['bd_cloud', 'bd_fan1', 'bd_wave', 'bd_lattice', 'bd_bamboo', 'bd_changho', 'corner', 'bd_dangcho', 'bd_fan2', 'bd_fan3', 'bd_fan4', 'bd_vine', 'bd_geo', 'bd_knot1', 'bd_knot2', 'bd_knot3', 'bd_knot4', 'bd_knot5'] },
 ];
 
 /** 이름과 기본 색 — 모든 문양은 인주 다홍(INK 0)으로 통일. 찍은 뒤 색 바꾸기는 그대로 된다 */
@@ -79,7 +78,7 @@ export const MOTIFS = {
   bd_wave: { name: '물결무늬', ink: 0, band: true },
 };
 
-// 동화풍 도트 그림: 기본 색은 그림의 원래 색과 가장 가까운 먹색
+// 모든 문양·스티커는 도트 그림(js/cute-art.js). 기본 색은 그림의 원래 파스텔 색, 먹 번호는 가장 가까운 색
 for (const [k, v] of Object.entries(CUTE)) {
   let best = 0;
   let bd = 1e9;
@@ -87,14 +86,39 @@ for (const [k, v] of Object.entries(CUTE)) {
     const d = (c[0] - v.main[0]) ** 2 + (c[1] - v.main[1]) ** 2 + (c[2] - v.main[2]) ** 2;
     if (d < bd) (bd = d), (best = i);
   });
-  MOTIFS[k] = { name: v.name, ink: best, pix: true };
+  MOTIFS[k] = { ...(MOTIFS[k] || {}), name: v.name, ink: best, pix: true, fixed: !!v.fixed, band: !!v.band || !!MOTIFS[k]?.band };
 }
 export const isPix = (k) => !!MOTIFS[k]?.pix;
-/** 동화 그림의 주 색: 기본 색이면 그림 원래 색 (파스텔), 다른 색을 고르면 그 색을 조금 밝게 */
+/** 문양의 주 색: 기본 색이면 그림 원래 색 (파스텔), 다른 색을 고르면 그 색을 조금 밝게 */
 export function pixMain(k, c) {
   if (c === MOTIFS[k].ink || c === undefined) return CUTE[k].main;
   const m = INK_RGB[c] ?? INK_RGB[0];
   return m.map((v) => v + (255 - v) * 0.22);
+}
+/** 크기 단계(z) → 원래 그림의 몇 배 (동물 얼굴은 큰 그림이라 반으로 시작, 띠는 1·2·3배) */
+export function pixScale(k, zi) {
+  if (isBand(k)) return [1, 2, 3][Math.min(2, zi)];
+  if (CUTE[k]?.fixed) return [0.25, 0.375, 0.5, 1][zi];
+  return [0.5, 0.75, 1, 2][zi];
+}
+const hashJ = (x, y, s) => {
+  let h = (x * 374761393 + y * 668265263 + s * 2246822519) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+};
+/** 글자 하나의 색 (고른 색 계열은 M·L·D·O) */
+function pixColor(art, ch, main) {
+  const p = art.pal ? art.pal[ch] : null;
+  if (p === 'M' || (!p && ch === '*')) return main;
+  if (p === 'L' || (!p && ch === '+')) return main.map((v) => v + (255 - v) * 0.45);
+  if (p === 'D' || (!p && ch === '-')) return main.map((v) => v * 0.78);
+  if (p === 'O') return main.map((v) => v * 0.64);
+  return p || null;
+}
+/** 종이 결처럼 아주 살짝 얼룩지게 (참고 스티커의 크레용 느낌) */
+function grain(c, x, y, seed) {
+  const j = 1 + (hashJ(x, y, seed) - 0.5) * 0.08;
+  return [c[0] * j, c[1] * j, c[2] * j];
 }
 
 const pixCache = new Map();
@@ -105,12 +129,16 @@ const pixCache = new Map();
 export function pixSprite(k, main, rot = 0, scale = 1) {
   const key = `${k}|${main.map(Math.round).join(',')}|${rot}|${scale.toFixed(3)}`;
   if (pixCache.has(key)) return pixCache.get(key);
-  const rows = CUTE[k].rows;
+  const art = CUTE[k];
+  const rows = art.rows;
   const w = rows[0].length;
   const h = rows.length;
-  const lt = main.map((v) => v + (255 - v) * 0.45);
-  const dk = main.map((v) => v * 0.72);
-  const col = (ch) => (ch === ' ' ? null : ch === '*' ? main : ch === '+' ? lt : ch === '-' ? dk : CUTE_PAL[ch]);
+  const cc = new Map();
+  const col = (ch) => {
+    if (ch === ' ') return null;
+    if (!cc.has(ch)) cc.set(ch, pixColor(art, ch, main));
+    return cc.get(ch);
+  };
   const dw = Math.max(1, Math.round(w * scale));
   const dh = Math.max(1, Math.round(h * scale));
   const a = ((rot % 360) * Math.PI) / 180;
@@ -153,6 +181,7 @@ export function pixSprite(k, main, rot = 0, scale = 1) {
         if (on >= n * 0.4 && votes.size) c = col([...votes.entries()].sort((p, q) => q[1] - p[1])[0][0]);
       }
       if (!c) continue;
+      if (!art.fixed) c = grain(c, x, y, k.length);
       const o = (y * ow + x) * 4;
       rgba[o] = c[0];
       rgba[o + 1] = c[1];
@@ -166,6 +195,35 @@ export function pixSprite(k, main, rot = 0, scale = 1) {
 }
 
 export const isBand = (k) => !!MOTIFS[k]?.band;
+
+/** 도트 띠: 타일을 가로로 이어 붙인다. 폭 Wb는 타일 폭의 배수로 맞춰 이음매가 없게 */
+export function pixBand(k, main, Wb, scale = 1) {
+  const key = `band|${k}|${main.map(Math.round).join(',')}|${Wb}|${scale}`;
+  if (pixCache.has(key)) return pixCache.get(key);
+  const art = CUTE[k];
+  const rows = art.rows;
+  const R = rows.length;
+  const C = rows[0].length;
+  const tw = Math.max(2, Math.round(C * scale));
+  const n = Math.max(1, Math.round(Wb / tw));
+  const w = n * tw;
+  const h = Math.max(1, Math.round(R * scale));
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const ch = rows[Math.min(R - 1, Math.floor(((y + 0.5) / h) * R))][Math.min(C - 1, Math.floor((((x % tw) + 0.5) / tw) * C))];
+      if (ch === ' ') continue;
+      const c = grain(pixColor(art, ch, main), x, y, 7);
+      const o = (y * w + x) * 4;
+      rgba[o] = c[0];
+      rgba[o + 1] = c[1];
+      rgba[o + 2] = c[2];
+      rgba[o + 3] = 255;
+    }
+  const out = { w, h, rgba, cx: w / 2, cy: h / 2, painted: true, sticker: false };
+  pixCache.set(key, out);
+  return out;
+}
 export const isSprite = (k) => !!MOTIFS[k]?.sprite;
 
 // ── 마스크 풀기
@@ -457,7 +515,8 @@ export function thumb(k, color, px = 22) {
   const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
   if (isPix(k)) {
     const ci = INK.findIndex((x) => x.hex.toLowerCase() === color.toLowerCase());
-    const sp = pixSprite(k, pixMain(k, ci < 0 ? undefined : ci), 0, 1);
+    const main = pixMain(k, ci < 0 ? undefined : ci);
+    const sp = isBand(k) ? pixBand(k, main, 40, 1) : pixSprite(k, main, 0, 1);
     c.width = sp.w;
     c.height = sp.h;
     c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(sp.rgba), sp.w, sp.h), 0, 0);
