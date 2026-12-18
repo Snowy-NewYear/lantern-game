@@ -370,7 +370,7 @@ function lotusGeometry() {
     return { u, v };
   };
   const RIB = 1.9 / TEX_S; // 대나무 살 굵기
-  const HOOP = { y: 0.13, r: 0.92, e: 0.11 };
+  const HOOP = { y: 0.13, r: 0.7, e: 0.09 }; // 꽃잎 밑동 안쪽에 들어가는 크기 (양끝이 삐져나오지 않게)
   const hoopY = (x) => HOOP.y - HOOP.e * Math.sqrt(Math.max(0, 1 - (x / HOOP.r) ** 2));
 
   // 대나무 선: 가운데 살, 옆 꽃잎의 휜 살 (테두리는 면 경계로 그려진다. 옆 꽃잎에 가려진 가운데 꽃잎 테두리는 그리지 않는다)
