@@ -426,6 +426,7 @@ function lotusGeometry() {
     },
     backRings: [HOOP],
     frameOnly: [3], // 고리는 대나무만 (한지 안 붙임)
+    noRib: [4], // 밑판은 한지만 (가장자리에 세로 대나무가 서 보이지 않게)
     knots: [[0, TOP - 0.02], [T.x, T.y], [-T.x, T.y], [0, BOT - 0.02], [B.x, B.y - 0.04], [-B.x, B.y - 0.04], [-HOOP.r, HOOP.y], [HOOP.r, HOOP.y]],
     burnerY: 0.06,
     textArea() {
@@ -563,6 +564,7 @@ function scaled(geo, k) {
     burnerY: geo.burnerY * k,
     backRings: (geo.backRings || []).map((g) => ({ ...g, y: g.y * k, r: g.r * k, e: g.e * k })),
     knots: (geo.knots || []).map(([x, y]) => [x * k, y * k]),
+    noRib: geo.noRib,
     at(x, y) {
       const r = geo.at(x / k, y / k);
       if (!r) return r;
@@ -614,11 +616,12 @@ export function geometry(id) {
   // 대나무 골조: 면과 면 사이(두께 3) + 바깥 테두리(두께 2)
   const rib = new Uint8Array(N);
   const F = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : face[y * W + x]);
+  const noRib = new Set(geo.noRib || []);
   for (let ty = 0; ty < H; ty++)
     for (let tx = 0; tx < W; tx++) {
       const i = ty * W + tx;
       const f = face[i];
-      if (f < 0) continue;
+      if (f < 0 || noRib.has(f)) continue;
       const seen = new Set();
       let edge = false;
       for (let dy = -1; dy <= 1; dy++)
