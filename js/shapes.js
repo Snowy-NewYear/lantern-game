@@ -348,8 +348,8 @@ function lotusGeometry() {
   // 가운데 꽃잎 반폭 (위 → 아래): 배가 둥글고, 밑동은 오므라든다
   const cw = smooth([[0, TOP], [0.3, 1.62], [0.52, 1.28], [0.62, 0.88], [0.6, 0.52], [0.46, 0.24], [0.28, BOT]]);
   // 옆 꽃잎 (왼쪽 기준): 밑동 B → 끝 T. 위 가장자리는 크게, 아래 가장자리는 조금 부푼다
-  const B = { x: -0.28, y: 0.1 };
-  const T = { x: -1.22, y: 1.2 };
+  const B = { x: -0.24, y: 0.1 };
+  const T = { x: -1.38, y: 1.24 };
   const AX = T.x - B.x;
   const AY = T.y - B.y;
   const AL = Math.hypot(AX, AY);
@@ -358,8 +358,10 @@ function lotusGeometry() {
   const nx = -uy; // 위쪽(바깥 위)을 향한 법선
   const ny = ux;
   const fixN = nx * 0 + ny > 0 ? 1 : -1;
-  const wUp = (u) => 0.36 * Math.pow(Math.sin(Math.PI * u), 0.85);
-  const wLo = (u) => 0.17 * Math.pow(Math.sin(Math.PI * u), 0.9);
+  const wUp = (u) => 0.4 * Math.pow(Math.sin(Math.PI * u), 0.85);
+  const wLo = (u) => 0.3 * Math.pow(Math.sin(Math.PI * u), 0.9);
+  // 옆 꽃잎 살: 끝에서 밑동까지 아래쪽으로 휘는 곡선
+  const vMid = (u) => -0.1 * Math.sin(Math.PI * u);
   const sideUV = (sg, x, y) => {
     const dx = sg * x - B.x; // 왼쪽 꽃잎 좌표로 뒤집어서
     const dy = y - B.y;
@@ -371,25 +373,27 @@ function lotusGeometry() {
   const HOOP = { y: 0.13, r: 0.92, e: 0.11 };
   const hoopY = (x) => HOOP.y - HOOP.e * Math.sqrt(Math.max(0, 1 - (x / HOOP.r) ** 2));
 
-  // 대나무 선 위인가 (가려진 곳도 포함)
+  // 대나무 선: 가운데 살, 옆 꽃잎의 휜 살 (테두리는 면 경계로 그려진다. 옆 꽃잎에 가려진 가운데 꽃잎 테두리는 그리지 않는다)
   const onFrame = (x, y) => {
-    // 가운데 꽃잎 테두리 + 가운데 살
-    if (y >= BOT && y <= TOP) {
-      const hw = lerpY(cw, y);
-      if (hw !== null && (Math.abs(Math.abs(x) - hw) < RIB || Math.abs(x) < RIB * 0.9)) return true;
+    if (y >= BOT && y <= TOP && Math.abs(x) < RIB * 0.9) {
+      // 가운데 살은 옆 꽃잎 앞을 지나지 않는다
+      for (const sg of [-1, 1]) {
+        const { u, v } = sideUV(sg, x, y);
+        if (u > 0 && u < 1 && v <= wUp(u) && v >= -wLo(u)) return false;
+      }
+      return true;
     }
     for (const sg of [-1, 1]) {
       const { u, v } = sideUV(sg, x, y);
-      if (u < -0.01 || u > 1.01) continue;
-      const uu = Math.max(0, Math.min(1, u));
-      if (Math.abs(v - wUp(uu)) < RIB || Math.abs(v + wLo(uu)) < RIB || Math.abs(v) < RIB * 0.9) return true;
+      if (u < 0.02 || u > 0.99) continue;
+      if (Math.abs(v - vMid(u)) < RIB * 0.9) return true;
     }
     return false;
   };
   return {
     yMin: -0.04,
     yMax: TOP + 0.04,
-    xMax: 1.32,
+    xMax: 1.46,
     faceCount: 4,
     at(x, y) {
       const su = 1.1 * Math.asin(Math.max(-1, Math.min(1, x / 1.1)));
