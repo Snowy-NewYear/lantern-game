@@ -394,7 +394,7 @@ function lotusGeometry() {
     yMin: -0.04,
     yMax: TOP + 0.04,
     xMax: 1.46,
-    faceCount: 4,
+    faceCount: 5,
     at(x, y) {
       const su = 1.1 * Math.asin(Math.max(-1, Math.min(1, x / 1.1)));
       const sv = TOP - y;
@@ -415,6 +415,12 @@ function lotusGeometry() {
           const vn = x / (hw || 1);
           return { face: 0, shade: 0.84 + 0.22 * Math.sqrt(1 - vn * vn) - 0.04 * vn, su, sv, ribLine };
         }
+      }
+      // 밑: 꽃잎 아래와 받침 고리 사이를 채우는 둥근 밑판
+      if (Math.abs(x) < HOOP.r) {
+        const xn = x / HOOP.r;
+        const top = HOOP.y + 0.62 * Math.sqrt(1 - xn * xn);
+        if (y >= hoopY(x) && y <= top) return { face: 4, shade: 0.74 + 0.16 * Math.sqrt(1 - xn * xn) - 0.06 * xn, su, sv };
       }
       return null;
     },
