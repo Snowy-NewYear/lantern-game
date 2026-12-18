@@ -1,9 +1,10 @@
 // 소원 공방 — 화면 흐름과 조작
 // 공방 입장 → 모양 → 한지 → 꾸미기 → 소원 적기 → 완성 → 날리기 → 소원의 밤하늘
 
+import { trimPad } from './trim.js';
 import { SHAPES, geometry, TEX_S } from './shapes.js';
 import { HANJI, INK, hexToRgb, patternAt } from './palette.js';
-import { CATEGORIES, MOTIFS, isBand, isSprite, aspect, thumb } from './motifs.js';
+import { CATEGORIES, MOTIFS, isBand, isPix, isSprite, aspect, thumb } from './motifs.js';
 import { LIMITS, changeShape, hasAnyPaper, newDesign, sanitizeDesign, uid } from './design.js';
 import { LanternView, lanternSprite } from './view.js';
 import { drawDesk, drawWindowSnow, drawWorkshop, makeFlakes, drawSkyBand, makeStars, drawStars, drawSnow } from './scenes.js';
@@ -75,12 +76,12 @@ const DEMO = (() => {
   const tb = g.text;
   const mid = (tb.ty0 + tb.ty1) / 2 / H; // 글자 자리 (가운데 단)
   d.motifs = [
-    { id: 'd1', k: 'bd_flower', x: 0.5, y: tb.ty0 / H - 0.02, z: 1, r: 0, c: 0 },
-    { id: 'd2', k: 'bd_flower', x: 0.5, y: tb.ty1 / H + 0.03, z: 1, r: 0, c: 0 },
-    { id: 'd3', k: 'plum', x: 0.3, y: 0.24, z: 2, r: 0, c: 0 },
-    { id: 'd4', k: 'plum', x: 0.7, y: 0.24, z: 2, r: 0, c: 0 },
-    { id: 'd5', k: 'plum', x: 0.3, y: 0.8, z: 2, r: 0, c: 0 },
-    { id: 'd6', k: 'plum', x: 0.7, y: 0.8, z: 2, r: 0, c: 0 },
+    { id: 'd1', k: 'bd_cloud', x: 0.5, y: tb.ty0 / H - 0.03, z: 1, r: 0, c: 5 },
+    { id: 'd2', k: 'bd_cloud', x: 0.5, y: tb.ty1 / H + 0.04, z: 1, r: 0, c: 5 },
+    { id: 'd3', k: 'c_blossom', x: 0.28, y: 0.22, z: 3, r: 0, c: 5 },
+    { id: 'd4', k: 'c_kite', x: 0.72, y: 0.22, z: 2, r: 0, c: 0 },
+    { id: 'd5', k: 'c_rabbit', x: 0.3, y: 0.8, z: 2, r: 0, c: 7 },
+    { id: 'd6', k: 'c_blossom', x: 0.72, y: 0.82, z: 3, r: 0, c: 5 },
   ];
   d.text = { t: '우리 가족 모두 행복하게 해주세요', on: true, c: 4, size: 1, x: 0.5, y: mid, dir: 'h' };
   return sanitizeDesign({ ...d, v: 2 });
@@ -96,7 +97,7 @@ const S = {
   made: Date.now(),
   paperColor: 0,
   paperTool: 'stick',
-  cat: 'nature',
+  cat: 'cute',
   sel: null, // 고른 문양 id
   hist: [],
   draft: null,
@@ -580,7 +581,8 @@ function trayShape() {
     if (!shapeThumbs[sh.id]) {
       // 뼈대 그림을 미리보기 칸(48×50)에 맞는 해상도로 새로 그린다 (줄이지 않으니 뼈대가 빠지지 않는다)
       const g0 = geometry(sh.id);
-      const fit = Math.max(8, Math.floor(Math.min(46 / (g0.W / TEX_S), 48 / (g0.H / TEX_S))));
+      const tp = trimPad(TEX_S);
+      const fit = Math.max(8, Math.floor(Math.min(50 / ((g0.W + tp.x * 2) / TEX_S), 60 / ((g0.H + tp.t + tp.b) / TEX_S))));
       shapeThumbs[sh.id] = lanternSprite(newDesign(sh.id), { res: fit, px: 1, light: 0, mode: 'frame' });
     }
     const cv = el('canvas');
@@ -827,6 +829,9 @@ function duplicateMotif(m) {
   trayDecor();
 }
 
+// 한지 번호 → 어울리는 문양 색(INK 번호): 아이보리엔 다홍, 남색엔 황금, 하늘색엔 남색 …
+const HARMONY = [0, 7, 3, 7, 0, 3, 2, 5, 1, 0, 0, 1, 5, 1];
+
 /** 정면 가운데에 문양 찍기 (도장: 인주 → 쿵 / 종이: 팔랑 → 착) */
 function placeMotif(k, btn) {
   if (!hasAnyPaper(S.design)) return toast('먼저 한지를 붙여 주세요');
@@ -851,7 +856,14 @@ function placeMotif(k, btn) {
     const bad = (uu, vv) => { const f = g.face[Math.round(vv * g.H) * g.W + Math.round(uu * g.W)]; return f < 0 || g.noDecor.has(f); };
     for (let k2 = 0; k2 < 8 && bad(u, v); k2++) (u += (0.5 - u) * 0.35), (v += ((top + span * 0.5) / g.H - v) * 0.35);
   }
-  const m = { id: uid(), k, x: u, y: Math.max(0.04, Math.min(0.96, v)), z: aspect(k).h < 0.6 && !band ? 2 : 1, r: 0, c: MOTIFS[k].ink };
+  // 문양 색: 동화 그림은 원래 색, 도장·띠는 그 자리 한지 색에 어울리는 먹색으로
+  let c0 = MOTIFS[k].ink;
+  if (!isPix(k) && !isSprite(k)) {
+    const f = g.face[Math.round(Math.max(0.04, Math.min(0.96, v)) * g.H) * g.W + Math.round(u * g.W)];
+    const p = f >= 0 ? S.design.papers[f] : -1;
+    if (p >= 0 && HARMONY[p] !== undefined) c0 = HARMONY[p];
+  }
+  const m = { id: uid(), k, x: u, y: Math.max(0.04, Math.min(0.96, v)), z: isPix(k) ? 3 : aspect(k).h < 0.6 && !band ? 2 : 1, r: 0, c: c0 };
   const target = view.projectUV(u, m.y);
   const [tx, ty] = view.toClient(target.x, target.y);
   const finish = () => {
@@ -1501,11 +1513,20 @@ bgC.addEventListener('pointercancel', endSky);
 
 // ───────────────────────── 풍등 보기 창 ─────────────────────────
 
+/** 상자(W×H)에 정수 배율 그대로 들어가는 가장 큰 풍등 그림 (줄여서 도트를 뭉개지 않는다) */
+function fitSprite(make, W, H, px) {
+  for (let S = Math.floor(H / 3); S >= 6; S--) {
+    const s = make(S * px, px);
+    if (s.width <= W && s.height <= H) return s;
+  }
+  return make(6, 1);
+}
+
 function openSheet(r) {
   fiberBg();
   const sheet = $('#sheet');
   const d = r.design;
-  const spr = r.art ? npcArt(r.art, 140, { light: 1, px: 2 }) : lanternSprite(d, { S: 40, px: 2, light: r.flown ? 1 : 0, pad: 0 });
+  const spr = fitSprite((S0, px) => (r.art ? npcArt(r.art, Math.round(S0 * 2.3), { light: 1, px }) : lanternSprite(d, { S: S0, px, light: r.flown ? 1 : 0, pad: 0 })), 124, 146, 2);
   const cv = el('canvas');
   cv.width = 128;
   cv.height = 150;
@@ -1632,7 +1653,7 @@ function startBox() {
   const bakeNext = () => {
     if (scene !== sk || i >= list.length) return;
     const r = list[i++];
-    const spr = lanternSprite(r.design, { S: 30, px: 2, light: r.flown ? 1 : 0, pad: 4 });
+    const spr = fitSprite((S0, px) => lanternSprite(r.design, { S: S0, px, light: r.flown ? 1 : 0, pad: 0 }), 44, 52, 1);
     const cv = el('canvas');
     cv.width = 44;
     cv.height = 52;
@@ -1780,7 +1801,7 @@ function startNpcAdmin() {
     if (S.screen !== 'npcadmin') return;
     const note = el('div', { class: 'npc-note' }, S.admin?.online ? '고친 내용은 모든 사람의 밤하늘에 보여요.' : '서버에 연결되지 않았어요 · 이 기기에서만 바뀌어요.');
     const cards = npcList(npcOverrides).map((n) => {
-      const spr = npcArt(n.key, 56, { px: 1 });
+      const spr = fitSprite((S0, px) => npcArt(n.key, Math.round(S0 * 2.3), { px }), 56, 60, 1);
       const cv = el('canvas');
       cv.width = 56;
       cv.height = 60;

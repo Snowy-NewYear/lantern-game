@@ -5,8 +5,11 @@ Object.assign(MASKS, EXTRA_MASKS); // 설날 문양 (눈송이·방울·댕기·
 // 테두리 문양은 둘레를 따라 한 바퀴 이어지는 띠.
 
 import { MASKS } from './motif-data.js';
+import { CUTE, CUTE_PAL } from './cute-art.js';
+import { INK, INK_RGB } from './palette.js';
 
 export const CATEGORIES = [
+  { id: 'cute', name: '동화', items: ['c_snowman', 'c_kite', 'c_cat', 'c_rabbit', 'c_goldfish', 'c_hill', 'c_tree', 'c_house', 'c_blossom', 'c_cloud', 'c_snowflake', 'c_star', 'c_heart', 'c_paw', 'c_knot', 'c_pouch', 'c_tal', 'c_tteokguk', 'c_cheese', 'c_beads', 'c_book', 'c_letter', 'c_tea', 'c_net'] },
   { id: 'nature', name: '자연', items: ['sun', 'moon', 'star', 'mountain', 'cloud', 'wave'] },
   { id: 'plant', name: '식물', items: ['plum', 'orchid', 'chrysanthemum', 'bamboo', 'mugunghwa', 'lotus', 'pine', 'ginkgo'] },
   { id: 'animal', name: '동물', items: ['z_mouse', 'z_cow', 'z_tiger', 'z_rabbit', 'z_dragon', 'z_snake', 'z_horse', 'z_sheep', 'z_monkey', 'z_chicken', 'z_dog', 'z_pig'] },
@@ -75,6 +78,92 @@ export const MOTIFS = {
   bd_flower: { name: '꽃무늬', ink: 0, band: true },
   bd_wave: { name: '물결무늬', ink: 0, band: true },
 };
+
+// 동화풍 도트 그림: 기본 색은 그림의 원래 색과 가장 가까운 먹색
+for (const [k, v] of Object.entries(CUTE)) {
+  let best = 0;
+  let bd = 1e9;
+  INK_RGB.forEach((c, i) => {
+    const d = (c[0] - v.main[0]) ** 2 + (c[1] - v.main[1]) ** 2 + (c[2] - v.main[2]) ** 2;
+    if (d < bd) (bd = d), (best = i);
+  });
+  MOTIFS[k] = { name: v.name, ink: best, pix: true };
+}
+export const isPix = (k) => !!MOTIFS[k]?.pix;
+/** 동화 그림의 주 색: 기본 색이면 그림 원래 색 (파스텔), 다른 색을 고르면 그 색을 조금 밝게 */
+export function pixMain(k, c) {
+  if (c === MOTIFS[k].ink || c === undefined) return CUTE[k].main;
+  const m = INK_RGB[c] ?? INK_RGB[0];
+  return m.map((v) => v + (255 - v) * 0.22);
+}
+
+const pixCache = new Map();
+/**
+ * 동화 그림 한 장 (도트 그대로). scale 1 = 원래 크기, 2 = 두 배, 1보다 작으면 칸을 모아 많은 색으로 줄인다.
+ * 반환 { w, h, rgba, cx, cy, painted:true }
+ */
+export function pixSprite(k, main, rot = 0, scale = 1) {
+  const key = `${k}|${main.map(Math.round).join(',')}|${rot}|${scale.toFixed(3)}`;
+  if (pixCache.has(key)) return pixCache.get(key);
+  const rows = CUTE[k].rows;
+  const w = rows[0].length;
+  const h = rows.length;
+  const lt = main.map((v) => v + (255 - v) * 0.45);
+  const dk = main.map((v) => v * 0.72);
+  const col = (ch) => (ch === ' ' ? null : ch === '*' ? main : ch === '+' ? lt : ch === '-' ? dk : CUTE_PAL[ch]);
+  const dw = Math.max(1, Math.round(w * scale));
+  const dh = Math.max(1, Math.round(h * scale));
+  const a = ((rot % 360) * Math.PI) / 180;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  const ow = rot % 360 ? Math.ceil(Math.abs(dw * ca) + Math.abs(dh * sa)) : dw;
+  const oh = rot % 360 ? Math.ceil(Math.abs(dw * sa) + Math.abs(dh * ca)) : dh;
+  const rgba = new Uint8ClampedArray(ow * oh * 4);
+  const bs = 1 / scale;
+  for (let y = 0; y < oh; y++)
+    for (let x = 0; x < ow; x++) {
+      // 결과 칸 가운데 → 돌리기 전 자리 → 원래 그림 칸
+      const px = x + 0.5 - ow / 2;
+      const py = y + 0.5 - oh / 2;
+      const ux = (px * ca + py * sa + dw / 2) / scale;
+      const uy = (-px * sa + py * ca + dh / 2) / scale;
+      let c = null;
+      if (scale >= 1) {
+        const sx = Math.floor(ux);
+        const sy = Math.floor(uy);
+        if (sx >= 0 && sy >= 0 && sx < w && sy < h) c = col(rows[sy][sx]);
+      } else {
+        // 칸 모으기: 가장 많은 색 (테두리색은 조금 덜 친다)
+        const x0 = Math.floor(ux - bs / 2 + 0.01);
+        const y0 = Math.floor(uy - bs / 2 + 0.01);
+        const x1 = Math.ceil(ux + bs / 2 - 0.01);
+        const y1 = Math.ceil(uy + bs / 2 - 0.01);
+        const votes = new Map();
+        let n = 0;
+        let on = 0;
+        for (let sy = y0; sy < y1; sy++)
+          for (let sx = x0; sx < x1; sx++) {
+            n++;
+            if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue;
+            const ch = rows[sy][sx];
+            if (ch === ' ') continue;
+            on++;
+            votes.set(ch, (votes.get(ch) || 0) + (ch === 'o' ? 0.7 : 1));
+          }
+        if (on >= n * 0.4 && votes.size) c = col([...votes.entries()].sort((p, q) => q[1] - p[1])[0][0]);
+      }
+      if (!c) continue;
+      const o = (y * ow + x) * 4;
+      rgba[o] = c[0];
+      rgba[o + 1] = c[1];
+      rgba[o + 2] = c[2];
+      rgba[o + 3] = 255;
+    }
+  const out = { w: ow, h: oh, rgba, cx: ow / 2, cy: oh / 2, painted: true, sticker: false };
+  if (pixCache.size > 300) pixCache.clear();
+  pixCache.set(key, out);
+  return out;
+}
 
 export const isBand = (k) => !!MOTIFS[k]?.band;
 export const isSprite = (k) => !!MOTIFS[k]?.sprite;
@@ -366,6 +455,14 @@ export function bandSprite(k, rgb, Wb, h = 0) {
 export function thumb(k, color, px = 22) {
   const c = document.createElement('canvas');
   const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  if (isPix(k)) {
+    const ci = INK.findIndex((x) => x.hex.toLowerCase() === color.toLowerCase());
+    const sp = pixSprite(k, pixMain(k, ci < 0 ? undefined : ci), 0, 1);
+    c.width = sp.w;
+    c.height = sp.h;
+    c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(sp.rgba), sp.w, sp.h), 0, 0);
+    return c;
+  }
   const sp = isBand(k) ? bandSprite(k, rgb, 40) : motifSprite(k, rgb, 0);
   c.width = sp.w;
   c.height = sp.h;

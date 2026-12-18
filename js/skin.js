@@ -3,7 +3,7 @@
 
 import { geometry, TEX_S } from './shapes.js';
 import { HANJI, HANJI_RGB, INK_RGB, patternAt, rng } from './palette.js';
-import { bandSprite, isBand, motifSprite } from './motifs.js';
+import { bandSprite, isBand, isPix, motifSprite, pixMain, pixSprite } from './motifs.js';
 
 const fiberCache = new Map();
 
@@ -193,7 +193,8 @@ export class Skin {
     const fib = fiber(W, H);
 
     // ── 한지 레이어
-    const pk = design.shape + res + design.papers.join(',');
+    const grad = design.grad; // NPC 풍등: 위→아래로 물들인 한지
+    const pk = design.shape + res + design.papers.join(',') + (grad ? JSON.stringify(grad) + JSON.stringify(design.gradFaces || '') : '');
     if (pk !== this.paperKey) {
       this.paperKey = pk;
       const P = this.paperL;
@@ -207,7 +208,13 @@ export class Skin {
         const x = i % W;
         const y = (i / W) | 0;
         const pat = HANJI[p].pattern;
-        const [r, gg, b] = (pat && patternAt(pat, x, y, Math.max(0.6, (2 * res) / 92))) || HANJI_RGB[p];
+        let [r, gg, b] = (pat && patternAt(pat, x, y, Math.max(0.6, (2 * res) / 92))) || HANJI_RGB[p];
+        const gr = (design.gradFaces && design.gradFaces[f]) || grad;
+        if (gr) {
+          // 4×4 순서 디더로 단계 사이를 섞는다
+          const t = Math.max(0, Math.min(1, Math.floor((y / H) * 10 + ((((y & 3) * 4 + (x & 3)) * 7) % 16) / 16) / 10));
+          [r, gg, b] = [0, 1, 2].map((k) => gr[0][k] + (gr[1][k] - gr[0][k]) * t);
+        }
         const fv = fib[i];
         const dark = (r + gg + b) / 3 < 110;
         const k = fv === 1 ? (dark ? 1.18 : 1.05) : fv === 2 ? (dark ? 1.28 : 1.09) : fv === -1 ? 0.93 : 1;
@@ -257,11 +264,26 @@ export class Skin {
       let b = P[o + 2];
       let ink = 0;
       if (M[o + 3]) {
-        const a = M[o + 3] === 254 ? 1 : M[o + 3] / 255;
-        r += (M[o] - r) * a;
-        gg += (M[o + 1] - gg) * a;
-        b += (M[o + 2] - b) * a;
-        ink = a > 0.5 ? (M[o + 3] === 254 ? 2 : 1) : 0;
+        const st = M[o + 3] === 254;
+        const pt = M[o + 3] === 253; // 동화 그림: 한지에 물감으로 그린 것
+        const a = st || pt ? 1 : M[o + 3] / 255;
+        let mr = M[o];
+        let mg = M[o + 1];
+        let mb = M[o + 2];
+        if (pt) {
+          mr = mr * 0.84 + ((mr * r) / 255) * 0.1 + r * 0.06;
+          mg = mg * 0.84 + ((mg * gg) / 255) * 0.1 + gg * 0.06;
+          mb = mb * 0.84 + ((mb * b) / 255) * 0.1 + b * 0.06;
+        } else if (!st) {
+          // 한지에 붓으로 그린 것처럼: 한지 색이 살짝 배어 나오고 결이 비친다
+          mr = (mr * 0.7 + (mr * r) / 255 * 0.3) * 0.88 + r * 0.12;
+          mg = (mg * 0.7 + (mg * gg) / 255 * 0.3) * 0.88 + gg * 0.12;
+          mb = (mb * 0.7 + (mb * b) / 255 * 0.3) * 0.88 + b * 0.12;
+        }
+        r += (mr - r) * a;
+        gg += (mg - gg) * a;
+        b += (mb - b) * a;
+        ink = a > 0.5 ? (st || pt ? 2 : 1) : 0;
       }
       out[o] = r;
       out[o + 1] = gg;
@@ -294,7 +316,7 @@ export class Skin {
       M[o] = sp.rgba[so];
       M[o + 1] = sp.rgba[so + 1];
       M[o + 2] = sp.rgba[so + 2];
-      M[o + 3] = a < 255 ? a : sp.sticker ? 254 : 255;
+      M[o + 3] = a < 255 ? a : sp.sticker ? 254 : sp.painted ? 253 : 255;
       if (a === 255) {
         this.motifHit[i] = idx + 1;
         const x = i % W;
@@ -318,7 +340,9 @@ export class Skin {
         put(i, (py * sp.w + px) * 4, sp);
       }
     } else {
-      const sp = motifSprite(m.k, rgb, m.r, Math.max(4, Math.round(STAMP_PX[zi] * (res / TEX_S))));
+      const sp = isPix(m.k)
+        ? pixSprite(m.k, pixMain(m.k, m.c), m.r, [0.5, 0.75, 1, 2][zi] * (res / TEX_S))
+        : motifSprite(m.k, rgb, m.r, Math.max(4, Math.round(STAMP_PX[zi] * (res / TEX_S))));
       const rx = Math.ceil(sp.w * z) + 4;
       const ry = Math.ceil(sp.h * z) + 4;
       const cx = Math.round(m.x * W);

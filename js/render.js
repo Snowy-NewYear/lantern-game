@@ -2,8 +2,13 @@
 // 결과는 텍스처와 같은 크기의 ImageData (텍셀 1칸 = 그림 1픽셀).
 
 import { geometry, TEX_S } from './shapes.js';
+import { drawTrim, GOLD, tasselFrom, trimPad } from './trim.js';
 
-const BAMBOO = { base: [214, 160, 88], hi: [242, 199, 128], lo: [164, 112, 54], lash: [104, 66, 36], lash2: [150, 104, 60] };
+// 금빛 대나무 골조 (참고 그림처럼 황동·금테 느낌)
+const BAMBOO = { base: GOLD.base, hi: GOLD.hi, lo: GOLD.mid, lash: [170, 92, 70], lash2: [206, 120, 92] };
+// 4×4 순서 디더 (16비트 게임처럼 단계 사이를 점으로 섞는다)
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+const dq = (v, tx, ty, steps) => Math.floor(v * steps + BAYER[(ty & 3) * 4 + (tx & 3)]) / steps;
 
 export class LanternRenderer {
   constructor() {
@@ -14,11 +19,17 @@ export class LanternRenderer {
    * o: { shape, skin, mode:'frame'|'paper', light(0~1), time, reveal:{face:progress}, outline:true }
    */
   render(o) {
-    const g = geometry(o.shape, o.res || TEX_S);
+    const res = o.res || TEX_S;
+    const g = geometry(o.shape, res);
     const { W, H } = g;
-    if (!this.img || this.img.width !== W || this.img.height !== H) this.img = new ImageData(W, H);
+    const pad = o.trim === false ? { x: 0, t: 0, b: 0 } : trimPad(res);
+    const W2 = W + pad.x * 2;
+    const H2 = H + pad.t + pad.b;
+    if (!this.img || this.img.width !== W2 || this.img.height !== H2) this.img = new ImageData(W2, H2);
+    this.img.pad = pad;
     const out = this.img.data;
     out.fill(0);
+    const OFF = (ty, tx) => ((ty + pad.t) * W2 + tx + pad.x) * 4;
     const skin = o.mode === 'frame' ? null : o.skin;
     const rgba = skin ? skin.rgba : null;
     const ink = skin ? skin.ink : null;
@@ -34,6 +45,26 @@ export class LanternRenderer {
     const face = g.face;
     const rib = g.rib;
     const shadeA = g.shade;
+    // 술 색: 한지 평균색에서
+    let tas = o.tassel || null;
+    if (!tas && skin) {
+      if (this.tasKey !== skin.paperKey) {
+        let n = 0;
+        const acc = [0, 0, 0];
+        const P = skin.paperL;
+        for (let i = 0; i < W * H; i += 2)
+          if (P[i * 4 + 3]) {
+            acc[0] += P[i * 4];
+            acc[1] += P[i * 4 + 1];
+            acc[2] += P[i * 4 + 2];
+            n++;
+          }
+        this.tasKey = skin.paperKey;
+        this.tasC = tasselFrom(n ? acc.map((v) => v / n) : null);
+      }
+      tas = this.tasC;
+    }
+    if (pad.x || pad.t || pad.b) drawTrim(out, W2, H2, g, { res, light, tassel: tas, ox: pad.x, oy: pad.t, under: true });
 
     for (let ty = 0; ty < H; ty++) {
       for (let tx = 0; tx < W; tx++) {
@@ -41,6 +72,7 @@ export class LanternRenderer {
         const f = face[i];
         if (f < 0) continue;
         const o4 = i * 4;
+        const q4 = OFF(ty, tx);
         const sh = shadeA[i];
         let has = rgba && rgba[o4 + 3] > 0 && !g.frameOnly.has(f); // 뼈대만 있는 곳(고리)엔 한지가 없다
         let edge = false;
@@ -61,6 +93,25 @@ export class LanternRenderer {
           r = pr * sh;
           gg = pg * sh;
           b = pb * sh;
+          {
+            // 안에서 은은하게 비치는 불빛 (낮에도) — 아래 가운데가 밝고 위로 갈수록 한지 색이 짙다
+            const v = (g.baseTy - ty) / spanY;
+            const d = Math.hypot((tx - cx) / (radius * 1.05), (ty - (topTy + spanY * 0.68)) / (radius * 0.95));
+            const wv = dq(Math.max(0, Math.min(1, 1.1 - d)) * (1 - light), tx, ty, 3) * 0.4;
+            const kk = ink ? ink[i] : 0;
+            const wk = kk ? wv * 0.45 : wv;
+            if (wk > 0) {
+              r += (255 - r) * wk;
+              gg += (240 - gg) * wk;
+              b += (206 - b) * wk * 0.8;
+            }
+            if (!kk && v > 0.72) {
+              const top = dq((v - 0.72) / 0.28, tx, ty, 2) * 0.08;
+              r *= 1 - top;
+              gg *= 1 - top;
+              b *= 1 - top * 0.6;
+            }
+          }
           if (edge) {
             r = r * 1.18 + 10;
             gg = gg * 1.18 + 10;
@@ -78,14 +129,22 @@ export class LanternRenderer {
               let lr;
               let lg;
               let lb;
-              if (k === 1) {
-                lr = pr * 0.62 * B + 12;
-                lg = pg * 0.5 * B + 4;
-                lb = pb * 0.42 * B;
+              if (k === 1 || k === 2) {
+                // 한지에 그린 그림: 불빛을 받으면 같은 색 그대로 따뜻하게 밝아진다
+                const kb = 0.74 + 0.34 * G;
+                lr = Math.min(255, pr * kb * 1.02 + 10);
+                lg = pg * kb * 0.94 + 4;
+                lb = pb * kb * 0.78;
               } else {
-                lr = ((pr * 255) / 255) * B + 26 * t;
-                lg = ((pg * (184 + 76 * t)) / 255) * B + 14 * t;
-                lb = ((pb * (92 + 110 * t)) / 255) * B;
+                // 한지 색은 그대로 두고 따뜻하게 밝힌다 (가운데는 촛불빛이 배어 나온다)
+                const Bp = 0.8 + 0.3 * G;
+                lr = Math.min(255, pr * Bp + 26 * t);
+                lg = Math.min(255, pg * Bp * 0.97 + 14 * t);
+                lb = pb * Bp * 0.86 + 2 * t;
+                const cw = (res < 16 ? 0.14 : 0.26) * t;
+                lr += (255 - lr) * cw;
+                lg += (238 - lg) * cw;
+                lb += (196 - lb) * cw * 0.85;
               }
               r += (lr - r) * Le;
               gg += (lg - gg) * Le;
@@ -112,7 +171,9 @@ export class LanternRenderer {
               cb += (40 - cb) * m;
             }
             const inked = ink && ink[i] === 1;
-            const m = inked ? 0.15 : light > 0 ? 0.55 : 0.68;
+            let m = inked ? 0.25 : light > 0 ? 0.72 : 0.86;
+            // 작은 그림(밤하늘)에서는 안쪽 뼈대를 옅게: 한지 색과 그림이 보이게
+            if (res < 16 && tx > 0 && ty > 0 && tx < W - 1 && ty < H - 1 && face[i - 1] >= 0 && face[i + 1] >= 0 && face[i - W] >= 0 && face[i + W] >= 0) m *= 0.4;
             r += (cr - r) * m;
             gg += (cg - gg) * m;
             b += (cb - b) * m;
@@ -137,10 +198,10 @@ export class LanternRenderer {
           }
         }
         if (!a) continue;
-        out[o4] = r;
-        out[o4 + 1] = gg;
-        out[o4 + 2] = b;
-        out[o4 + 3] = 255;
+        out[q4] = r;
+        out[q4 + 1] = gg;
+        out[q4 + 2] = b;
+        out[q4 + 3] = 255;
       }
     }
 
@@ -160,7 +221,7 @@ export class LanternRenderer {
           const px = sx + dx;
           const py = sy + dy;
           if (px < 0 || py < 0 || px >= W || py >= H) continue;
-          const p = (py * W + px) * 4;
+          const p = OFF(py, px);
           const m = has ? 0.55 : 1;
           out[p] += (c[0] - out[p]) * m;
           out[p + 1] += (c[1] - out[p + 1]) * m;
@@ -169,8 +230,12 @@ export class LanternRenderer {
         }
     }
 
+    if (pad.x || pad.t || pad.b) drawTrim(out, W2, H2, g, { res, light, tassel: tas, ox: pad.x, oy: pad.t });
+
     // ── 바깥 테두리선
     if (o.outline !== false) {
+      const W = W2;
+      const H = H2;
       // 부드러운 테두리: 바로 안쪽 색을 어둡게 (검은 선 대신, 그림 속 색과 어울리게)
       const mark = [];
       for (let ty = 0; ty < H; ty++)

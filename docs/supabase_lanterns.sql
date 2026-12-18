@@ -67,7 +67,7 @@ begin
   if not public.sv_admin_check(p_code) then
     return false;
   end if;
-  if p_key not in ('monkey', 'snowman', 'yangsun', 'snake', 'nyang', 'rabbit', 'hunjang', 'horse', 'dog') then
+  if p_key not in ('monkey', 'snowman', 'yangsun', 'snake', 'nyang', 'rabbit', 'hunjang', 'horse', 'dog', 'halmae') then
     return false;
   end if;
   insert into public.sv_npc_lanterns (key, data, updated_at) values (p_key, p_data, now())

@@ -5,6 +5,7 @@ import { geometry, maxTexSize, TEX_S } from './shapes.js';
 import { LanternRenderer } from './render.js';
 import { Skin, TEXT_TS, textCanvas, textLayer } from './skin.js';
 import { scenePixel } from './pixel.js';
+import { trimPad } from './trim.js';
 
 export class LanternView {
   constructor(canvas) {
@@ -33,7 +34,9 @@ export class LanternView {
   /** 화면 영역(css px)에 맞춘다 */
   place(rect, P) {
     this.P = P;
-    const mt = maxTexSize();
+    const mt0 = maxTexSize();
+    const tp = trimPad(TEX_S);
+    const mt = { w: mt0.w + tp.x * 2, h: mt0.h + tp.t + tp.b };
     // 마을 픽셀과 같은 크기가 기본 (풍등 한 칸 = 마을 한 칸), 자리가 모자라면 줄인다
     const px = Math.max(1, Math.min(P, (rect.h - 6) / (mt.h + 14), (rect.w - 8) / (mt.w + 8)));
     this.px = px;
@@ -100,10 +103,11 @@ export class LanternView {
         c.fillRect(Math.round(this.cx - half), Math.round(this.cy + 2 + yy), half * 2, 1);
       }
     }
-    if (!this.tmp || this.tmp.width !== g.W || this.tmp.height !== g.H) {
+    const pd = img.pad;
+    if (!this.tmp || this.tmp.width !== img.width || this.tmp.height !== img.height) {
       this.tmp = document.createElement('canvas');
-      this.tmp.width = g.W;
-      this.tmp.height = g.H;
+      this.tmp.width = img.width;
+      this.tmp.height = img.height;
     }
     const tg = this.tmp.getContext('2d');
     tg.putImageData(img, 0, 0);
@@ -113,10 +117,10 @@ export class LanternView {
       for (let ty = 0; ty < g.H; ty++)
         for (let tx = 0; tx < g.W; tx++) {
           const f = g.face[ty * g.W + tx];
-          if (f >= 0 && this.blink.faces.has(f) && !g.rib[ty * g.W + tx]) tg.fillRect(tx, ty, 1, 1);
+          if (f >= 0 && this.blink.faces.has(f) && !g.rib[ty * g.W + tx]) tg.fillRect(tx + pd.x, ty + pd.t, 1, 1);
         }
     }
-    c.drawImage(this.tmp, this.ox, this.oy);
+    c.drawImage(this.tmp, this.ox - pd.x, this.oy - pd.t);
     // 소원 글자 (따로 촘촘하게)
     const L = this.design.text.on && this.design.text.t ? this.skin.textLayer : null;
     if (L) {
@@ -211,24 +215,25 @@ export function lanternSprite(design, { S = 16, px = 1, light = 1, mode = 'paper
   const res = fixedRes || Math.max(6, Math.round(S / px));
   const g = geometry(design.shape, res);
   spriteSkin.build(design, res);
-  const img = spriteR.render({ shape: design.shape, res, skin: spriteSkin, mode, light, time });
+  const img = spriteR.render({ shape: design.shape, res, skin: spriteSkin, mode, light, time, tassel: design.tassel });
+  const pd = img.pad;
   const small = document.createElement('canvas');
-  small.width = g.W;
-  small.height = g.H;
+  small.width = img.width;
+  small.height = img.height;
   small.getContext('2d').putImageData(img, 0, 0);
   const c = document.createElement('canvas');
-  c.width = g.W * px + pad * 2;
-  c.height = g.H * px + pad * 2;
+  c.width = img.width * px + pad * 2;
+  c.height = img.height * px + pad * 2;
   const ctx = c.getContext('2d');
-  const baseY = pad + g.baseTy * px;
+  const baseY = pad + (g.baseTy + pd.t) * px;
   const U = res * px;
   if (light > 0.1 && glow && pad > 0) scenePixel.glow(ctx, c.width / 2, baseY - 1.05 * U, U * 1.7, U * 1.6, '#ffb54d', light, [0.06, 0.07, 0.08]);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(small, pad, pad, g.W * px, g.H * px);
+  ctx.drawImage(small, pad, pad, img.width * px, img.height * px);
   // 소원 글자: 결과 해상도 그대로
   if (mode !== 'frame' && design.text.on && design.text.t && px >= 2) {
     const L = textLayer(design.text, g, res, px);
-    if (L) ctx.drawImage(textCanvas(L, light), Math.round(pad + L.x * px), Math.round(pad + L.y * px));
+    if (L) ctx.drawImage(textCanvas(L, light), Math.round(pad + (L.x + pd.x) * px), Math.round(pad + (L.y + pd.t) * px));
   }
   c.anchorY = baseY;
   return c;
