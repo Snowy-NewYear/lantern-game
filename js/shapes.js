@@ -394,7 +394,7 @@ function lotusGeometry() {
     yMin: -0.04,
     yMax: TOP + 0.04,
     xMax: 1.46,
-    faceCount: 5,
+    faceCount: 4,
     at(x, y) {
       const su = 1.1 * Math.asin(Math.max(-1, Math.min(1, x / 1.1)));
       const sv = TOP - y;
@@ -416,17 +416,10 @@ function lotusGeometry() {
           return { face: 0, shade: 0.84 + 0.22 * Math.sqrt(1 - vn * vn) - 0.04 * vn, su, sv, ribLine };
         }
       }
-      // 밑: 꽃잎 아래와 받침 고리 사이를 채우는 둥근 밑판
-      if (Math.abs(x) < HOOP.r) {
-        const xn = x / HOOP.r;
-        const top = HOOP.y + 0.62 * Math.sqrt(1 - xn * xn);
-        if (y >= hoopY(x) && y <= top) return { face: 4, shade: 0.74 + 0.16 * Math.sqrt(1 - xn * xn) - 0.06 * xn, su, sv };
-      }
       return null;
     },
     backRings: [HOOP],
     frameOnly: [3], // 고리는 대나무만 (한지 안 붙임)
-    noRib: [4], // 밑판은 한지만 (가장자리에 세로 대나무가 서 보이지 않게)
     knots: [[0, TOP - 0.02], [T.x, T.y], [-T.x, T.y], [0, BOT - 0.02], [B.x, B.y - 0.04], [-B.x, B.y - 0.04], [-HOOP.r, HOOP.y], [HOOP.r, HOOP.y]],
     burnerY: 0.06,
     textArea() {
@@ -675,7 +668,78 @@ export function geometry(id) {
       }
     }
   }
-  const faceBox = Array.from({ length: geo.faceCount }, () => ({ ty0: 1e9, ty1: -1 }));
+  // ── 한지 붙는 면 = 대나무 뼈대로 둘러싸인 칸 (그림판 '채우기'처럼). 뼈대가 없는 곳은 한 칸으로 이어진다
+  const oldFace = face.slice();
+  const frameOnlyOld = new Set(geo.frameOnly || []);
+  const noDecorOld = new Set(geo.noDecor || []);
+  const comp = new Int32Array(N).fill(-1);
+  const sizes = [];
+  const majority = []; // 칸마다 원래 면 번호 (뚜껑 등 성질을 이어받는다)
+  const stack = new Int32Array(N);
+  for (let start = 0; start < N; start++) {
+    if (oldFace[start] < 0 || rib[start] === 1 || rib[start] === 2 || comp[start] >= 0 || frameOnlyOld.has(oldFace[start])) continue;
+    const id = sizes.length;
+    let sp = 0;
+    stack[sp++] = start;
+    comp[start] = id;
+    let n = 0;
+    const votes = new Map();
+    while (sp) {
+      const i = stack[--sp];
+      n++;
+      votes.set(oldFace[i], (votes.get(oldFace[i]) || 0) + 1);
+      const x = i % W;
+      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
+        if (j < 0 || j >= N || comp[j] >= 0 || oldFace[j] < 0 || rib[j] === 1 || rib[j] === 2 || frameOnlyOld.has(oldFace[j])) continue;
+        comp[j] = id;
+        stack[sp++] = j;
+      }
+    }
+    sizes.push(n);
+    majority.push([...votes.entries()].sort((a, b) => b[1] - a[1])[0][0]);
+  }
+  // 아주 작은 칸(뼈대 사이 틈)은 버리고, 뼈대 위 텍셀은 가장 가까운 칸을 따른다
+  const keep = sizes.map((n) => n >= 60);
+  const remap = [];
+  let nf = 0;
+  sizes.forEach((_, k) => (remap[k] = keep[k] ? nf++ : -1));
+  const nFrameOnly = nf; // 뼈대만 있는 곳(받침 고리 등)의 면 번호
+  const frameOnlyNew = new Set();
+  let q = [];
+  for (let i = 0; i < N; i++) {
+    if (oldFace[i] < 0) {
+      face[i] = -1;
+      continue;
+    }
+    if (frameOnlyOld.has(oldFace[i])) {
+      face[i] = nFrameOnly;
+      frameOnlyNew.add(nFrameOnly);
+      continue;
+    }
+    const c = comp[i] >= 0 ? remap[comp[i]] : -1;
+    face[i] = c >= 0 ? c : -2;
+    if (c >= 0) q.push(i);
+  }
+  while (q.length) {
+    const nq = [];
+    for (const i of q) {
+      const x = i % W;
+      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
+        if (j < 0 || j >= N || face[j] !== -2) continue;
+        face[j] = face[i];
+        nq.push(j);
+      }
+    }
+    q = nq;
+  }
+  for (let i = 0; i < N; i++) if (face[i] === -2) face[i] = -1;
+  const faceCount = nf + (frameOnlyNew.size ? 1 : 0);
+  const noDecorNew = new Set([...frameOnlyNew]);
+  sizes.forEach((_, k) => {
+    if (remap[k] >= 0 && noDecorOld.has(majority[k])) noDecorNew.add(remap[k]);
+  });
+
+  const faceBox = Array.from({ length: faceCount }, () => ({ ty0: 1e9, ty1: -1 }));
   for (let i = 0; i < N; i++) {
     const f = face[i];
     if (f < 0) continue;
@@ -696,9 +760,9 @@ export function geometry(id) {
     sv,
     rib,
     faceBox,
-    faceCount: geo.faceCount,
-    noDecor: new Set([...(geo.noDecor || []), ...(geo.frameOnly || [])]),
-    frameOnly: new Set(geo.frameOnly || []),
+    faceCount,
+    noDecor: noDecorNew,
+    frameOnly: frameOnlyNew,
     text: {
       x0: Math.round((ta.x0 - x0) * TEX_S),
       x1: Math.round((ta.x1 - x0) * TEX_S),
