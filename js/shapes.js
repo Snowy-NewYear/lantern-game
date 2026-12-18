@@ -318,7 +318,8 @@ function roofGeometry(sh) {
 // 바닥에 양끝이 살짝 들린 납작한 테(받침). 대나무 뼈대는 꽃잎 테두리를 따라간다.
 
 function lotusGeometry() {
-  // 사진에서 잰 윤곽점 (x = 가운데 0, y = 바닥 0, 높이를 따라 선형으로 잇는다)
+  // 참고 옆면도 그대로: 통통한 가운데 꽃잎(가운데 살 하나) + 양옆으로 누운 꽃잎(끝까지 곧은 살 하나) + 받침 고리.
+  // 뼈대는 서로 비쳐 보이므로, 가려진 곳의 대나무 선도 모두 그린다.
   const lerpY = (pts, y) => {
     for (let k = 0; k < pts.length - 1; k++) {
       const [x0, y0] = pts[k];
@@ -327,13 +328,7 @@ function lotusGeometry() {
     }
     return null;
   };
-  // 가운데 꽃잎 반폭 (위 → 아래)
-  const CW = [[0, 1.92], [0.3, 1.62], [0.55, 1.26], [0.66, 0.9], [0.68, 0.5], [0.6, 0.08]];
-  // 왼쪽 옆 꽃잎: 안쪽 선(가운데 꽃잎 위를 지나감)과 바깥 선 (위 끝 → 아래)
-  const IN = [[-1.18, 1.62], [-0.66, 1.22], [-0.37, 0.78], [-0.17, 0.29], [-0.14, 0.08]];
-  const OUT = [[-1.18, 1.62], [-1.22, 1.4], [-1.21, 1.2], [-1.15, 0.83], [-0.96, 0.44], [-0.71, 0.22], [-0.32, 0.08]];
   const smooth = (pts) => {
-    // 꺾인 곳이 없게 두 번 다듬는다 (끝점은 그대로)
     let a = pts;
     for (let it = 0; it < 3; it++) {
       const b = [a[0]];
@@ -348,73 +343,83 @@ function lotusGeometry() {
     }
     return a;
   };
-  const cw = smooth(CW.map(([w, y]) => [w, y]));
-  const inL = smooth(IN);
-  const outL = smooth(OUT);
-  const TOP = 1.92;
-  const RIB = 1.5 / TEX_S;
-  const center = (x, y) => {
-    if (y < 0.08 || y > TOP) return null;
-    const hw = lerpY(cw, y);
-    if (hw === null || Math.abs(x) > hw) return null;
-    return { v: x / (hw || 1), u: (y - 0.08) / (TOP - 0.08) };
+  const TOP = 1.9;
+  const BOT = 0.08;
+  // 가운데 꽃잎 반폭 (위 → 아래): 배가 둥글고, 밑동은 오므라든다
+  const cw = smooth([[0, TOP], [0.3, 1.62], [0.52, 1.28], [0.62, 0.88], [0.6, 0.52], [0.46, 0.24], [0.28, BOT]]);
+  // 옆 꽃잎 (왼쪽 기준): 밑동 B → 끝 T. 위 가장자리는 크게, 아래 가장자리는 조금 부푼다
+  const B = { x: -0.28, y: 0.1 };
+  const T = { x: -1.22, y: 1.2 };
+  const AX = T.x - B.x;
+  const AY = T.y - B.y;
+  const AL = Math.hypot(AX, AY);
+  const ux = AX / AL;
+  const uy = AY / AL;
+  const nx = -uy; // 위쪽(바깥 위)을 향한 법선
+  const ny = ux;
+  const fixN = nx * 0 + ny > 0 ? 1 : -1;
+  const wUp = (u) => 0.36 * Math.pow(Math.sin(Math.PI * u), 0.85);
+  const wLo = (u) => 0.17 * Math.pow(Math.sin(Math.PI * u), 0.9);
+  const sideUV = (sg, x, y) => {
+    const dx = sg * x - B.x; // 왼쪽 꽃잎 좌표로 뒤집어서
+    const dy = y - B.y;
+    const u = (dx * ux + dy * uy) / AL;
+    const v = (dx * nx + dy * ny) * fixN;
+    return { u, v };
   };
-  const side = (sg, x, y) => {
-    if (y < 0.08 || y > 1.62) return null;
-    const xi = lerpY(inL, y);
-    const xo = lerpY(outL, y);
-    if (xi === null || xo === null) return null;
-    const xx = sg * x; // 왼쪽 꽃잎 좌표로
-    if (xx < xo || xx > xi) return null;
-    return { t: (xx - xo) / (xi - xo || 1), u: (y - 0.08) / 1.54 }; // t: 0 바깥 ~ 1 안쪽
-  };
-  // 받침 테: 얇고 양끝이 살짝 들린 띠 + 가운데 아래 둥근 고리
-  const brim = (x, y) => {
-    const xn = x / 1.1;
-    if (Math.abs(xn) > 1) return false;
-    const lo = 0.04 + 0.07 * Math.pow(Math.abs(xn), 2.5);
-    const hi = 0.12 + 0.05 * Math.pow(Math.abs(xn), 2.5) - 0.03 * Math.pow(Math.abs(xn), 8);
-    if (y >= lo && y <= hi) return true;
-    return Math.abs(x) < 0.42 && y >= -0.03 && y < lo;
+  const RIB = 1.9 / TEX_S; // 대나무 살 굵기
+  const HOOP = { y: 0.13, r: 0.92, e: 0.11 };
+  const hoopY = (x) => HOOP.y - HOOP.e * Math.sqrt(Math.max(0, 1 - (x / HOOP.r) ** 2));
+
+  // 대나무 선 위인가 (가려진 곳도 포함)
+  const onFrame = (x, y) => {
+    // 가운데 꽃잎 테두리 + 가운데 살
+    if (y >= BOT && y <= TOP) {
+      const hw = lerpY(cw, y);
+      if (hw !== null && (Math.abs(Math.abs(x) - hw) < RIB || Math.abs(x) < RIB * 0.9)) return true;
+    }
+    for (const sg of [-1, 1]) {
+      const { u, v } = sideUV(sg, x, y);
+      if (u < -0.01 || u > 1.01) continue;
+      const uu = Math.max(0, Math.min(1, u));
+      if (Math.abs(v - wUp(uu)) < RIB || Math.abs(v + wLo(uu)) < RIB || Math.abs(v) < RIB * 0.9) return true;
+    }
+    return false;
   };
   return {
-    yMin: -0.05,
-    yMax: TOP + 0.03,
-    xMax: 1.26,
+    yMin: -0.04,
+    yMax: TOP + 0.04,
+    xMax: 1.32,
     faceCount: 4,
     at(x, y) {
       const su = 1.1 * Math.asin(Math.max(-1, Math.min(1, x / 1.1)));
       const sv = TOP - y;
-      if (brim(x, y)) {
-        const xn = x / 1.1;
-        return { face: 3, shade: 0.86 + 0.14 * Math.sqrt(Math.max(0, 1 - xn * xn)) - 0.06 * xn, su, sv: sv + 0.15 };
-      }
+      const ribLine = onFrame(x, y);
+      if (Math.abs(x) <= HOOP.r && Math.abs(y - hoopY(x)) < 2.2 / TEX_S) return { face: 3, shade: 1, su, sv };
+      // 옆 꽃잎이 앞
       for (const sg of [-1, 1]) {
-        const q = side(sg, x, y);
-        if (!q) continue;
-        // 오목한 옆 꽃잎: 바깥 가장자리는 밝고, 안쪽 선 가까이 그늘 (오른쪽 꽃잎은 살짝 어둡게)
-        const shade = (sg < 0 ? 1.0 : 0.88) - 0.2 * q.t + 0.06 * Math.sin(Math.PI * q.t);
-        // 입체 뼈대: 꽃잎을 따라 휘는 가운데 살 + 꽃잎을 가로지르는 휜 살 두 줄
-        const xi = lerpY(inL, y);
-        const xo = lerpY(outL, y);
-        const wpx = Math.abs(xi - xo);
-        let ribLine = Math.abs(q.t - 0.42) * wpx < RIB && q.u > 0.06 && q.u < 0.97;
-        for (const lv of [0.36, 0.68]) if (Math.abs(y - (0.08 + lv * 1.54 + 0.09 * Math.sin(Math.PI * q.t))) < RIB) ribLine = true;
+        const { u, v } = sideUV(sg, x, y);
+        if (u < 0 || u > 1) continue;
+        if (v > wUp(u) || v < -wLo(u)) continue;
+        const t = v >= 0 ? v / (wUp(u) || 1) : v / (wLo(u) || 1);
+        const shade = (sg < 0 ? 0.98 : 0.86) + 0.12 * t - 0.06 * (1 - u);
         return { face: sg < 0 ? 1 : 2, shade, su, sv, ribLine };
       }
-      const c = center(x, y);
-      if (c) {
-        // 가운데 꽃잎: 세로 살 + 앞으로 볼록하게 휜 가로 살 두 줄 (위에서 내려다본 고리처럼 가운데가 아래로)
-        let ribLine = Math.abs(x) < RIB * 0.9 && c.u > 0.04 && c.u < 0.98;
-        for (const lv of [0.4, 0.7]) if (Math.abs(y - (0.08 + lv * (TOP - 0.08) - 0.11 * Math.sqrt(Math.max(0, 1 - c.v * c.v)))) < RIB) ribLine = true;
-        return { face: 0, shade: 0.84 + 0.22 * Math.sqrt(1 - c.v * c.v) - 0.04 * c.v, su, sv, ribLine };
+      if (y >= BOT && y <= TOP) {
+        const hw = lerpY(cw, y);
+        if (hw !== null && Math.abs(x) <= hw) {
+          const vn = x / (hw || 1);
+          return { face: 0, shade: 0.84 + 0.22 * Math.sqrt(1 - vn * vn) - 0.04 * vn, su, sv, ribLine };
+        }
       }
       return null;
     },
-    backRings: [{ y: 0.12, r: 1.0, e: 0.12 }], // 받침 테의 뒤쪽 고리 (한지 너머로 비친다)
+    backRings: [HOOP],
+    frameOnly: [3], // 고리는 대나무만 (한지 안 붙임)
+    knots: [[0, TOP - 0.02], [T.x, T.y], [-T.x, T.y], [0, BOT - 0.02], [B.x, B.y - 0.04], [-B.x, B.y - 0.04], [-HOOP.r, HOOP.y], [HOOP.r, HOOP.y]],
     burnerY: 0.06,
     textArea() {
-      return { x0: -0.36, x1: 0.36, y0: 0.5, y1: 1.3 };
+      return { x0: -0.36, x1: 0.36, y0: 0.55, y1: 1.3 };
     },
   };
 }
@@ -547,6 +552,7 @@ function scaled(geo, k) {
     xMax: geo.xMax * k,
     burnerY: geo.burnerY * k,
     backRings: (geo.backRings || []).map((g) => ({ ...g, y: g.y * k, r: g.r * k, e: g.e * k })),
+    knots: (geo.knots || []).map(([x, y]) => [x * k, y * k]),
     at(x, y) {
       const r = geo.at(x / k, y / k);
       if (!r) return r;
@@ -626,6 +632,19 @@ export function geometry(id) {
       rib[i] = junction ? 2 : 1;
     }
   for (const i of extraRib) if (!rib[i]) rib[i] = 1;
+  // 묶은 자리 (작은 네모 매듭)
+  for (const [kx, ky] of geo.knots || []) {
+    const cx = Math.round((kx - x0) * TEX_S);
+    const cy = Math.round((yTop - ky) * TEX_S);
+    for (let dy = -3; dy <= 3; dy++)
+      for (let dx = -3; dx <= 3; dx++) {
+        const xx = cx + dx;
+        const yy = cy + dy;
+        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+        const i = yy * W + xx;
+        if (face[i] >= 0) rib[i] = 2;
+      }
+  }
   // 뒤쪽 고리 (한지 너머로 비치는 반대편 골조)
   for (const g of geo.backRings) {
     if (g.r <= 0.02) continue;
@@ -665,7 +684,8 @@ export function geometry(id) {
     rib,
     faceBox,
     faceCount: geo.faceCount,
-    noDecor: new Set(geo.noDecor || []),
+    noDecor: new Set([...(geo.noDecor || []), ...(geo.frameOnly || [])]),
+    frameOnly: new Set(geo.frameOnly || []),
     text: {
       x0: Math.round((ta.x0 - x0) * TEX_S),
       x1: Math.round((ta.x1 - x0) * TEX_S),

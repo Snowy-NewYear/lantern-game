@@ -274,7 +274,8 @@ function renderSteps() {
 
 /** 한지를 모든 면에 붙여야 다음 단계로 (빈 면을 깜빡여 알려 준다) */
 function readyToFinish() {
-  const empty = S.design.papers.map((p, i) => (p < 0 ? i : -1)).filter((i) => i >= 0);
+  const fo = geometry(S.design.shape).frameOnly;
+  const empty = S.design.papers.map((p, i) => (p < 0 && !fo.has(i) ? i : -1)).filter((i) => i >= 0);
   if (!empty.length) return true;
   toast(`아직 한지를 안 붙인 면이 ${empty.length}개 있어요`);
   if (S.screen === 'paper') {
@@ -654,7 +655,8 @@ function trayPaper() {
     el('button', { class: 'mini', 'aria-label': '실행 취소', on: { click: undo } }, '↶'),
     el('button', { class: 'mini', on: { click: resetPapers } }, '초기화'),
   );
-  const left = S.design.papers.filter((p) => p < 0).length;
+  const fo = geometry(S.design.shape).frameOnly;
+  const left = S.design.papers.filter((p, i) => p < 0 && !fo.has(i)).length;
   const nav = el(
     'div',
     { class: 'row nav-row' },
@@ -667,7 +669,7 @@ function trayPaper() {
 
 /** 끌며 붙이기: 한 번 끄는 동안 지나간 면들 (되돌리기는 한 번에) */
 function paintFace(f) {
-  if (!drag || drag.kind !== 'paint' || drag.done.has(f)) return;
+  if (!drag || drag.kind !== 'paint' || drag.done.has(f) || geometry(S.design.shape).frameOnly.has(f)) return;
   drag.done.add(f);
   const cur = S.design.papers[f];
   const peel = S.paperTool === 'peel';

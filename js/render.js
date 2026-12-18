@@ -42,7 +42,7 @@ export class LanternRenderer {
         if (f < 0) continue;
         const o4 = i * 4;
         const sh = shadeA[i];
-        let has = rgba && rgba[o4 + 3] > 0;
+        let has = rgba && rgba[o4 + 3] > 0 && !g.frameOnly.has(f); // 뼈대만 있는 곳(고리)엔 한지가 없다
         let edge = false;
         if (has && reveal && reveal[f] !== undefined) {
           const b = g.faceBox[f];
