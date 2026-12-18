@@ -14,6 +14,9 @@ export const HANJI = [
   { id: 'dak', name: '닥껍질', hex: '#f4ecd9', group: '문양', pattern: 'flecks' },
   { id: 'norankkot', name: '노란꽃', hex: '#f6f0e1', group: '문양', pattern: 'yellowfloral' },
   { id: 'gureum', name: '구름결', hex: '#efe9e7', group: '문양', pattern: 'cloudfiber' },
+  // 나중에 더한 단색 (앞 번호는 저장된 풍등이 쓰므로 뒤에 붙인다)
+  { id: 'bunhong', name: '분홍색', hex: '#f2a7b8', group: '단색' },
+  { id: 'haneul', name: '하늘색', hex: '#a9d1ec', group: '단색' },
 ];
 
 export const INK = [

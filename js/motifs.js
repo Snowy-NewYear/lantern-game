@@ -1,5 +1,7 @@
 // 전통 문양: 도장(인주 결) / 종이(오린 한지) 두 가지로 찍는다.
 // 실루엣은 참고 문양 이미지에서 뽑은 72px 1비트 마스크(motif-data.js)를 원하는 크기·각도로 다시 픽셀화한다.
+import { EXTRA_MASKS } from './motif-extra.js';
+Object.assign(MASKS, EXTRA_MASKS); // 설날 문양 (눈송이·방울·댕기·물고기·떡국·책)
 // 테두리 문양은 둘레를 따라 한 바퀴 이어지는 띠.
 
 import { MASKS } from './motif-data.js';
@@ -9,6 +11,7 @@ export const CATEGORIES = [
   { id: 'plant', name: '식물', items: ['plum', 'orchid', 'chrysanthemum', 'bamboo', 'mugunghwa', 'lotus', 'pine', 'ginkgo'] },
   { id: 'animal', name: '동물', items: ['z_mouse', 'z_cow', 'z_tiger', 'z_rabbit', 'z_dragon', 'z_snake', 'z_horse', 'z_sheep', 'z_monkey', 'z_chicken', 'z_dog', 'z_pig'] },
   { id: 'trad', name: '전통', items: ['pouch', 'bangpae', 'knot', 'bok', 'em_su', 'em_guk', 'em_dang', 'em_maedeup'] },
+  { id: 'seol', name: '설날', items: ['snowflake', 'bell', 'daenggi', 'fish', 'tteokguk', 'book'] },
   { id: 'border', name: '테두리', items: ['bd_fan1', 'bd_fan2', 'bd_fan3', 'bd_fan4', 'bd_vine', 'bd_cloud', 'bd_lattice', 'bd_geo', 'bd_flower', 'bd_wave'] },
   { id: 'knotband', name: '매듭', items: ['bd_knot1', 'bd_knot2', 'bd_knot3', 'bd_knot4', 'bd_knot5'] },
 ];
@@ -16,6 +19,12 @@ export const CATEGORIES = [
 /** 이름과 기본 색 — 모든 문양은 인주 다홍(INK 0)으로 통일. 찍은 뒤 색 바꾸기는 그대로 된다 */
 export const MOTIFS = {
   sun: { name: '해', ink: 0 },
+  snowflake: { name: '눈송이', ink: 0 },
+  bell: { name: '방울', ink: 0 },
+  daenggi: { name: '댕기', ink: 0 },
+  fish: { name: '물고기', ink: 0 },
+  tteokguk: { name: '떡국', ink: 0 },
+  book: { name: '화보집', ink: 0 },
   moon: { name: '달', ink: 0 },
   star: { name: '별', ink: 0 },
   mountain: { name: '산', ink: 0 },

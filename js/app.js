@@ -12,7 +12,8 @@ import * as store from './store.js';
 import { sfx, wind, setSound, startMusic, soundOn } from './audio.js';
 import { askMusic, exitToVillage, playerAnimal, playerNick } from './village.js';
 import { textBox } from './skin.js';
-import { cheerLantern, fetchCheers, fetchSky, LIFE_MS, shareLantern } from './remote.js';
+import { adminCheck, cheerLantern, fetchCheers, fetchNpc, fetchSky, LIFE_MS, saveNpc, shareLantern } from './remote.js';
+import { NPC_DEFAULTS, npcList, resetLocalNpc, saveLocalNpc } from './npc.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
@@ -47,6 +48,7 @@ const INFO = {
   fly: { title: '풍등 날리기', guide: '불꽃을 꾹 눌러요' },
   sky: { title: '소원의 밤하늘', guide: '내 소원이 빛나는 곳' },
   box: { title: '내 풍등', guide: '내가 만든 풍등을 다시 봐요' },
+  npcadmin: { title: '마을 사람 풍등', guide: '관리자 · 고치면 모두에게 보여요' },
 };
 const PHRASES = [
   ['새해', '올해는 더 많이 웃자'],
@@ -116,6 +118,7 @@ function persist() {
   saveTimer = setTimeout(saveNow, 300);
 }
 function saveNow() {
+  if (S.adminNpc) return; // 관리자가 NPC 풍등을 고치는 중에는 내 만들던 풍등을 덮어쓰지 않는다
   if (!STEPS.includes(S.screen) && !S.draftLive) return;
   store.saveDraft({
     design: S.design,
@@ -287,11 +290,11 @@ function readyToFinish() {
 
 function go(screen, opts = {}) {
   const prev = S.screen;
-  if (prev === 'fly' || prev === 'sky' || prev === 'box') {
+  if (prev === 'fly' || prev === 'sky' || prev === 'box' || prev === 'npcadmin') {
     scene = null;
     wind(false);
   }
-  for (const id of ['#flyui', '#skyui', '#skystatus', '#boxgrid']) $(id)?.remove();
+  for (const id of ['#flyui', '#skyui', '#skystatus', '#boxgrid', '#npcgrid']) $(id)?.remove();
   $('#sheet').hidden = true;
   S.screen = screen;
   app.dataset.screen = screen;
@@ -332,6 +335,8 @@ function go(screen, opts = {}) {
   if (screen === 'fly') startFly();
   if (screen === 'sky') startSky(opts);
   if (screen === 'box') startBox();
+  if (screen === 'npcadmin') startNpcAdmin();
+  if (STEPS.includes(screen) && S.adminNpc) setHeader(`${NPC_DEFAULTS.find((n) => n.key === S.adminNpc)?.name ?? ''} 풍등 고치기`, '관리자 · ' + info.title);
   view.setDesign(screen === 'start' ? DEMO : S.design);
   requestAnimationFrame(() => {
     placeStage();
@@ -353,6 +358,8 @@ function back() {
     return;
   }
   if (s === 'sky' || s === 'box') return go(S.returnTo === s ? 'start' : S.returnTo || 'start');
+  if (s === 'npcadmin') return go('start');
+  if (S.adminNpc && s === 'shape') return leaveNpcEdit();
   const i = STEPS.indexOf(s);
   go(i > 0 ? STEPS[i - 1] : 'start');
 }
@@ -463,6 +470,7 @@ function openSettings() {
         el('button', { class: 'btn go', on: { click: () => (sfx.tap(), closeOverlay()) } }, '계속하기'),
         el('button', { class: 'btn', on: { click: () => (sfx.tap(), goVillage()) } }, '마을로 돌아가기'),
       ),
+      el('button', { class: 'link-btn', on: { click: () => (sfx.tap(), S.admin ? go('npcadmin') : openAdminLogin()) } }, S.admin ? '관리자: 마을 사람 풍등 고치기' : '관리자'),
     ),
   );
 }
@@ -947,6 +955,17 @@ function sparks(x, y, n = 8) {
 // ── 완성
 function trayDone() {
   tray.className = 'tray';
+  if (S.adminNpc) {
+    tray.replaceChildren(
+      el(
+        'div',
+        { class: 'tray-inner' },
+        el('div', { class: 'row' }, el('button', { class: 'btn sm grow', on: { click: () => go('decor') } }, '다시 꾸미기'), el('button', { class: 'btn sm grow', on: { click: leaveNpcEdit } }, '그만두기')),
+        el('button', { class: 'btn go', on: { click: saveNpcDesign } }, 'NPC 풍등 저장'),
+      ),
+    );
+    return;
+  }
   tray.replaceChildren(
     el(
       'div',
@@ -1420,13 +1439,24 @@ function startSky() {
   // 내 풍등(가운데) → 다른 사람들 (넓은 하늘에 양옆으로 퍼진다)
   const nick = playerNick() || '나';
   const mineItems = flown.slice(0, 20).map((r) => ({ key: r.id, design: r.design, mine: r.id === S.justFlown, local: { ...r, nick, me: true } }));
+  // 마을 사람(NPC) 풍등은 늘 떠 있다 (심부름 전/후에 따라 소원이 바뀐다)
+  let npcItems = [];
+  const setNpc = (ov) => (npcItems = npcList(ov).map((n) => ({ key: `npc_${n.key}`, design: n.shown, local: { npc: true, nick: n.name, key: n.key, design: n.shown, wish: n.wish, done: n.done } })));
+  setNpc({});
+  let othersNow = [];
   const show = (others) => {
-    const items = [...mineItems, ...others.map((r) => ({ key: r.key, design: r.design, local: r }))];
+    othersNow = others;
+    const items = [...mineItems, ...npcItems, ...others.map((r) => ({ key: r.key, design: r.design, local: r }))];
     sk.setItems(items);
     status.textContent = items.length ? `${items.length}개의 소원이 떠 있어요 · 옆으로 밀어 둘러보기` : '지금 떠 있는 풍등이 없어요 · 옆으로 밀어 둘러보기';
   };
   show([]);
   const me = deviceId();
+  fetchNpc().then((ov) => {
+    if (scene !== sk || !Object.keys(ov).length) return;
+    setNpc(ov);
+    show(othersNow);
+  });
   fetchSky(120).then((rows) => {
     if (scene !== sk) return;
     const others = rows.filter((r) => r.uid !== me);
@@ -1490,13 +1520,15 @@ function openSheet(r) {
   const sc = Math.min(1, 124 / spr.width, 146 / spr.height);
   g.imageSmoothingEnabled = false;
   g.drawImage(spr, Math.round((128 - spr.width * sc) / 2), Math.round((150 - spr.height * sc) / 2), spr.width * sc, spr.height * sc);
-  const phrase = d.text.on && d.text.t ? `“${d.text.t}”` : '이름 없는 소원';
+  const phrase = r.npc ? `“${r.wish}”` : d.text.on && d.text.t ? `“${d.text.t}”` : '이름 없는 소원';
   const close = () => ((sheet.hidden = true), sheet.replaceChildren());
   const letter = el('div', { class: 'letter' });
   const who = r.npc ? el('span', { class: 'who' }, r.nick, el('em', { class: 'npc-tag' }, 'NPC')) : r.nick ? el('span', { class: 'who' }, r.me ? `${r.nick} (나)` : r.nick) : null;
-  letter.append(el('div', { class: 'sheet-top' }, cv, el('div', {}, who, el('h3', {}, phrase), el('p', {}, shapeNameOf(d.shape), el('br'), r.flown ? dateText(r.flown) : '보관 중', r.flown ? el('br') : '', r.flown ? el('span', { class: 'life' }, lifeText(r.flown)) : ''))));
+  const info2 = r.npc ? [shapeNameOf(d.shape), el('br'), el('span', { class: 'life' }, r.done ? '심부름을 도와준 뒤의 소원' : '지금 품고 있는 소원')] : [shapeNameOf(d.shape), el('br'), r.flown ? dateText(r.flown) : '보관 중', r.flown ? el('br') : '', r.flown ? el('span', { class: 'life' }, lifeText(r.flown)) : ''];
+  letter.append(el('div', { class: 'sheet-top' }, cv, el('div', {}, who, el('h3', {}, phrase), el('p', {}, ...info2))));
+  if (r.npc && S.admin) letter.append(el('div', { class: 'cheer-row' }, el('button', { class: 'btn sm', on: { click: () => (close(), go('npcadmin')) } }, '관리자: 이 풍등 고치기')));
   // 응원(불꽃): 다른 사람 풍등에는 보내기, 내 풍등에는 받은 수
-  if (r.flown && (r.sid || !r.me)) letter.append(cheerRow(r));
+  if (r.flown && !r.npc && (r.sid || !r.me)) letter.append(cheerRow(r));
   const foot = el('div', { class: 'sheet-foot' }, el('button', { class: 'btn navy sm', on: { click: close } }, '닫기'));
   letter.append(foot, plumMark());
   sheet.replaceChildren(letter);
@@ -1691,6 +1723,193 @@ function openBoxSheet(r) {
   foot.insertBefore(editBtn, closeBtn);
   foot.insertBefore(flyBtn, closeBtn);
 }
+
+// ───────────────────────── 관리자: 마을 사람(NPC) 풍등 고치기 ─────────────────────────
+
+// 암호는 서버 함수(sv_admin_check)가 확인한다. 서버가 없으면 이 기기에서만 고쳐 볼 수 있다.
+try {
+  const a = JSON.parse(sessionStorage.getItem('sv_lamp_admin') || 'null');
+  if (a && a.code) S.admin = a;
+} catch {}
+
+function openAdminLogin() {
+  const input = el('input', { class: 'write admin-input', type: 'password', placeholder: '관리자 암호', autocomplete: 'off', maxlength: '64' });
+  const msg = el('p', { class: 'admin-msg' }, 'NPC 풍등을 고치려면 관리자 암호를 넣어 주세요.');
+  const enter = async () => {
+    const code = input.value.trim();
+    if (!code) return;
+    msg.textContent = '확인하는 중…';
+    const r = await adminCheck(code);
+    if (r === 'wrong') {
+      msg.textContent = '암호가 맞지 않아요.';
+      buzz([30, 40, 30]);
+      return;
+    }
+    S.admin = { code, online: r === 'ok' };
+    try {
+      sessionStorage.setItem('sv_lamp_admin', JSON.stringify(S.admin));
+    } catch {}
+    closeOverlay();
+    toast(r === 'ok' ? '관리자 모드예요' : '서버에 연결되지 않아 이 기기에서만 고쳐져요');
+    go('npcadmin');
+  };
+  input.addEventListener('keydown', (e) => e.key === 'Enter' && enter());
+  overlay(
+    el(
+      'div',
+      { class: 'v-card' },
+      el('h2', { class: 'card-title' }, '관리자'),
+      msg,
+      input,
+      el('div', { class: 'card-actions' }, el('button', { class: 'btn go', on: { click: enter } }, '들어가기'), el('button', { class: 'btn', on: { click: () => (sfx.tap(), closeOverlay()) } }, '닫기')),
+    ),
+  );
+  setTimeout(() => input.focus(), 50);
+}
+
+let npcOverrides = {};
+function currentNpc(key) {
+  return npcList(npcOverrides).find((n) => n.key === key);
+}
+
+function startNpcAdmin() {
+  tray.replaceChildren();
+  const sk = new SkyScene(bgC);
+  sk.init(bgC.width, bgC.height);
+  sk.setBackdrop(playerAnimal());
+  sk.setItems([]);
+  scene = sk;
+  const top = $('#top').getBoundingClientRect().bottom + 4;
+  const grid = el('div', { class: 'box-grid npc-grid', style: { top: `${top}px`, bottom: '0px' } });
+  grid.id = 'npcgrid';
+  app.append(grid);
+  const draw = () => {
+    if (S.screen !== 'npcadmin') return;
+    const note = el('div', { class: 'npc-note' }, S.admin?.online ? '고친 내용은 모든 사람의 밤하늘에 보여요.' : '서버에 연결되지 않았어요 · 이 기기에서만 바뀌어요.');
+    const cards = npcList(npcOverrides).map((n) => {
+      const spr = lanternSprite(n.shown, { S: 15, light: 1, pad: 4 });
+      const cv = el('canvas');
+      cv.width = 56;
+      cv.height = 60;
+      const g = cv.getContext('2d');
+      const sc = Math.min(1, 56 / spr.width, 60 / spr.height);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(spr, Math.round((56 - spr.width * sc) / 2), Math.round((60 - spr.height * sc) / 2), spr.width * sc, spr.height * sc);
+      return el(
+        'div',
+        { class: 'npc-card' },
+        cv,
+        el('div', { class: 'npc-info' }, el('b', {}, n.name, el('em', { class: 'npc-tag' }, shapeNameOf(n.shown.shape))), el('span', {}, `${n.done ? '후' : '전'} · ${n.wish}`)),
+        el('div', { class: 'npc-btns' }, el('button', { class: 'btn sm', on: { click: () => editNpcDesign(n.key) } }, '꾸미기'), el('button', { class: 'btn sm', on: { click: () => editNpcText(n.key) } }, '문구')),
+      );
+    });
+    grid.replaceChildren(note, ...cards);
+  };
+  draw();
+  fetchNpc().then((ov) => {
+    npcOverrides = ov;
+    draw();
+  });
+}
+
+async function storeNpc(key, patch) {
+  const cur = currentNpc(key);
+  const data = { design: cur.design, before: cur.before, after: cur.after, shortBefore: cur.shortBefore, shortAfter: cur.shortAfter, ...patch };
+  saveLocalNpc(key, data);
+  npcOverrides = { ...npcOverrides, [key]: data };
+  if (S.admin?.online) {
+    const ok = await saveNpc(S.admin.code, key, data);
+    toast(ok ? '저장했어요 · 모두의 밤하늘에 보여요' : '서버에 저장하지 못했어요 (이 기기에는 저장됨)');
+  } else toast('이 기기에 저장했어요');
+}
+
+function editNpcText(key) {
+  const n = currentNpc(key);
+  const ta = (v) => el('textarea', { class: 'write npc-ta', rows: '2', maxlength: '80' }, v);
+  const inp = (v) => el('input', { class: 'write', value: v, maxlength: '24' });
+  const fBefore = ta(n.before);
+  const fAfter = ta(n.after);
+  const sBefore = inp(n.shortBefore);
+  const sAfter = inp(n.shortAfter);
+  const row = (label, f) => el('label', { class: 'npc-field' }, el('span', {}, label), f);
+  overlay(
+    el(
+      'div',
+      { class: 'v-card npc-text-card' },
+      el('h2', { class: 'card-title' }, `${n.name}의 소원`),
+      row('심부름 전 소원', fBefore),
+      row('심부름 후 소원', fAfter),
+      row('풍등 글자 (전)', sBefore),
+      row('풍등 글자 (후)', sAfter),
+      el(
+        'div',
+        { class: 'card-actions' },
+        el(
+          'button',
+          {
+            class: 'btn go',
+            on: {
+              click: async () => {
+                await storeNpc(key, { before: fBefore.value.trim(), after: fAfter.value.trim(), shortBefore: sBefore.value.trim(), shortAfter: sAfter.value.trim() });
+                closeOverlay();
+                go('npcadmin');
+              },
+            },
+          },
+          '저장',
+        ),
+        el(
+          'button',
+          {
+            class: 'btn',
+            on: {
+              click: async () => {
+                const d = NPC_DEFAULTS.find((x) => x.key === key);
+                resetLocalNpc(key);
+                await storeNpc(key, { design: d.design(), before: d.before, after: d.after, shortBefore: d.shortBefore, shortAfter: d.shortAfter });
+                closeOverlay();
+                go('npcadmin');
+              },
+            },
+          },
+          '처음 기본값으로',
+        ),
+        el('button', { class: 'btn', on: { click: () => (sfx.tap(), closeOverlay()) } }, '닫기'),
+      ),
+    ),
+  );
+}
+
+/** NPC 풍등 꾸미기: 평소 만들기 화면 그대로 (모양 → 한지 → 꾸미기 → 글자 → 저장) */
+function editNpcDesign(key) {
+  const n = currentNpc(key);
+  S.adminNpc = key;
+  S.adminPrev = { design: S.design, visited: S.visited, editing: S.editing, made: S.made };
+  const d = JSON.parse(JSON.stringify(n.design));
+  d.text.t = n.shortBefore;
+  d.text.on = !!d.text.t;
+  S.design = sanitizeDesign(d);
+  S.visited = new Set(STEPS);
+  S.hist = [];
+  go('shape');
+}
+function leaveNpcEdit() {
+  const p = S.adminPrev;
+  S.adminNpc = null;
+  if (p) Object.assign(S, { design: p.design, visited: p.visited, editing: p.editing, made: p.made });
+  S.adminPrev = null;
+  go('npcadmin');
+}
+async function saveNpcDesign() {
+  const key = S.adminNpc;
+  const d = JSON.parse(JSON.stringify(S.design));
+  const t = d.text.t.trim();
+  await storeNpc(key, { design: d, ...(t ? { shortBefore: t } : {}) });
+  sfx.bell();
+  leaveNpcEdit();
+}
+// 주소에 ?admin 을 붙여 열면 바로 관리자 암호 창
+if (/[?&]admin\b/.test(location.search)) setTimeout(() => (S.admin ? go('npcadmin') : openAdminLogin()), 600);
 
 // ───────────────────────── 알림 ─────────────────────────
 

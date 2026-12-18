@@ -108,3 +108,45 @@ export async function fetchSky(limit = 60) {
     return [];
   }
 }
+
+// ── 마을 사람(NPC) 풍등: 누구나 읽고, 관리자 암호를 아는 사람만 고친다 (암호 확인은 서버 함수가 한다)
+
+/** 관리자 암호 확인. 반환 'ok' | 'wrong' | 'offline' */
+export async function adminCheck(code) {
+  const c = await withTimeout(client(), 6000);
+  if (!c) return 'offline';
+  try {
+    const res = await withTimeout(c.rpc('sv_admin_check', { p_code: String(code || '') }), 8000);
+    if (!res || res.error) return res?.error?.code === 'PGRST202' ? 'offline' : 'offline';
+    return res.data === true ? 'ok' : 'wrong';
+  } catch {
+    return 'offline';
+  }
+}
+
+/** 고친 NPC 풍등 → { key: data } */
+export async function fetchNpc() {
+  const c = await withTimeout(client(), 6000);
+  if (!c) return {};
+  try {
+    const res = await withTimeout(c.from('sv_npc_lanterns').select('key,data'), 8000);
+    if (!res || res.error || !Array.isArray(res.data)) return {};
+    const out = {};
+    for (const r of res.data) if (r && typeof r.key === 'string' && r.data && typeof r.data === 'object') out[r.key] = r.data;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** NPC 풍등 저장 (관리자). 반환 true/false */
+export async function saveNpc(code, key, data) {
+  const c = await withTimeout(client(), 6000);
+  if (!c) return false;
+  try {
+    const res = await withTimeout(c.rpc('sv_npc_save', { p_code: String(code || ''), p_key: key, p_data: data }), 8000);
+    return !!res && !res.error && res.data === true;
+  } catch {
+    return false;
+  }
+}
