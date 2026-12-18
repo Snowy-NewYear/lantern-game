@@ -1,5 +1,6 @@
 // 겨울밤 장면: 풍등 날리기(마을 마당) / 소원의 밤하늘(함께 감상)
 
+import { npcArt } from './npc-art.js';
 import { drawHanok, drawRidge, drawSkyBand, drawSnow, drawStars, makeFlakes, makeStars, nightTint } from './scenes.js';
 import { scenePixel } from './pixel.js';
 import { lanternSprite } from './view.js';
@@ -409,7 +410,8 @@ export class SkyScene {
     while (this.queue?.length && performance.now() - t0 < budgetMs) {
       const it = this.queue.shift();
       const S = Math.round(it.S * it.depth * K);
-      it.spr = lanternSprite(it.rec.design, { S, light: 1, pad: Math.round(S * 1.1) });
+      // 마을 사람(NPC) 풍등은 직접 그린 그림
+      it.spr = it.rec.art ? npcArt(it.rec.art, Math.round(S * 2.3), { pad: Math.round(S * 1.1) }) : lanternSprite(it.rec.design, { S, light: 1, pad: Math.round(S * 1.1) });
     }
   }
 
