@@ -9,13 +9,13 @@ import { CUTE } from './cute-art.js';
 import { INK, INK_RGB } from './palette.js';
 
 export const CATEGORIES = [
-  { id: 'nature', name: '자연', items: ['bamboo', 'plum_branch', 'pine', 'willow', 'rock', 'mountain', 'waterfall', 'cloud', 'sun', 'moon', 'pavilion', 'landscape', 'wave'] },
-  { id: 'plant', name: '식물·꽃', items: ['lotus', 'plum', 'camellia', 'chrysanthemum', 'orchid', 'cherry', 'lotus_leaf', 'mushroom', 'maple', 'peach', 'mugunghwa', 'ginkgo'] },
-  { id: 'animal', name: '동물', items: ['z_rabbit', 'z_tiger', 'z_dragon', 'crane', 'magpie', 'butterfly', 'fish', 'turtle', 'phoenix', 'sparrow', 'z_mouse', 'z_cow', 'z_snake', 'z_horse', 'z_sheep', 'z_monkey', 'z_chicken', 'z_dog', 'z_pig'] },
-  { id: 'trad', name: '전통 문양', items: ['dancheong', 'cloudp', 'sipjang', 'taegeuk', 'em_maedeup', 'bd_flower', 'em_su', 'changho', 'em_guk', 'em_dang', 'knot'] },
-  { id: 'seol', name: '설날', items: ['pouch', 'yut', 'tteokguk', 'magpie_tiger', 'hanbok', 'gat', 'bangpae', 'c_kite', 'norigae', 'yeopjeon', 'bok', 'moonjar', 'fan', 'c_house', 'pavilion', 'bell', 'daenggi', 'book'] },
-  { id: 'sky', name: '계절·천체', items: ['snowflake', 'constellation', 'moon', 'sun', 'cloud', 'star'] },
-  { id: 'border', name: '테두리·장식', items: ['bd_cloud', 'bd_fan1', 'bd_wave', 'bd_lattice', 'bd_bamboo', 'bd_changho', 'corner', 'bd_dangcho', 'bd_fan2', 'bd_fan3', 'bd_fan4', 'bd_vine', 'bd_geo', 'bd_knot1', 'bd_knot2', 'bd_knot3', 'bd_knot4', 'bd_knot5'] },
+  { id: 'nature', name: '자연', items: ['bamboo', 'plum_branch', 'pine', 'willow', 'rock', 'mountain', 'cloud', 'sun', 'moon', 'star', 'snowflake', 'c_snowman', 'pavilion', 'landscape', 'wave'] },
+  { id: 'plant', name: '식물·꽃', items: ['lotus', 'plum', 'camellia', 'chrysanthemum', 'orchid', 'cherry', 'lotus_leaf', 'maple', 'peach', 'mugunghwa', 'ginkgo'] },
+  { id: 'villager', name: '마을 주민', items: ['z_mouse', 'z_cow', 'z_tiger', 'z_rabbit', 'z_dragon', 'z_snake', 'z_horse', 'z_sheep', 'z_monkey', 'z_chicken', 'z_dog', 'z_pig'] },
+  { id: 'animal', name: '동물', items: ['crane', 'magpie', 'butterfly', 'fish', 'turtle', 'phoenix', 'sparrow'] },
+  { id: 'trad', name: '전통 문양', items: ['dancheong', 'sipjang', 'taegeuk', 'em_maedeup', 'em_su', 'changho', 'em_guk', 'em_dang', 'knot'] },
+  { id: 'seol', name: '설날', items: ['pouch', 'yut', 'tteokguk', 'hanbok', 'c_kite', 'norigae', 'yeopjeon', 'bok', 'moonjar', 'fan', 'bell', 'daenggi', 'book'] },
+  { id: 'border', name: '테두리', items: ['bd_cloud', 'bd_fan1', 'bd_wave', 'bd_lattice', 'bd_bamboo', 'bd_changho', 'bd_dangcho', 'bd_fan2', 'bd_fan3', 'bd_fan4', 'bd_vine', 'bd_geo', 'bd_knot1', 'bd_knot2', 'bd_knot3', 'bd_knot4', 'bd_knot5'] },
 ];
 
 /** 이름과 기본 색 — 모든 문양은 인주 다홍(INK 0)으로 통일. 찍은 뒤 색 바꾸기는 그대로 된다 */
@@ -195,6 +195,18 @@ export function pixSprite(k, main, rot = 0, scale = 1) {
 }
 
 export const isBand = (k) => !!MOTIFS[k]?.band;
+let fbox = null;
+function fixedBox() {
+  if (!fbox) {
+    fbox = { w: 1, h: 1 };
+    for (const v of Object.values(CUTE))
+      if (v.fixed) {
+        fbox.w = Math.max(fbox.w, v.rows[0].length);
+        fbox.h = Math.max(fbox.h, v.rows.length);
+      }
+  }
+  return fbox;
+}
 
 /** 도트 띠: 타일을 가로로 이어 붙인다. 폭 Wb는 타일 폭의 배수로 맞춰 이음매가 없게 */
 export function pixBand(k, main, Wb, scale = 1) {
@@ -517,6 +529,14 @@ export function thumb(k, color, px = 22) {
     const ci = INK.findIndex((x) => x.hex.toLowerCase() === color.toLowerCase());
     const main = pixMain(k, ci < 0 ? undefined : ci);
     const sp = isBand(k) ? pixBand(k, main, 40, 1) : pixSprite(k, main, 0, 1);
+    if (CUTE[k].fixed) {
+      // 마을 주민 얼굴: 모두 같은 크기 칸(가장 큰 얼굴 기준)에 바닥을 맞춰 넣는다 → 버튼에서 크기가 같아 보인다
+      const box = fixedBox();
+      c.width = box.w;
+      c.height = box.h;
+      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(sp.rgba), sp.w, sp.h), Math.floor((box.w - sp.w) / 2), box.h - sp.h);
+      return c;
+    }
     c.width = sp.w;
     c.height = sp.h;
     c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(sp.rgba), sp.w, sp.h), 0, 0);
