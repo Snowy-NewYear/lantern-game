@@ -9,12 +9,11 @@ import { CUTE } from './cute-art.js';
 import { INK, INK_RGB } from './palette.js';
 
 export const CATEGORIES = [
+  { id: 'seol', name: '설날', items: ['pouch', 'yut', 'tteokguk', 'hanbok', 'c_kite', 'norigae', 'yeopjeon', 'bok', 'moonjar', 'fan', 'magpie', 'bell', 'daenggi', 'book'] },
+  { id: 'trad', name: '전통 문양', items: ['dancheong', 'sipjang', 'taegeuk', 'em_maedeup', 'em_su', 'changho', 'em_guk', 'em_dang', 'knot'] },
   { id: 'nature', name: '자연', items: ['bamboo', 'plum_branch', 'pine', 'willow', 'rock', 'mountain', 'cloud', 'sun', 'moon', 'star', 'snowflake', 'c_snowman', 'pavilion', 'landscape', 'wave'] },
   { id: 'plant', name: '식물·꽃', items: ['lotus', 'plum', 'camellia', 'chrysanthemum', 'orchid', 'cherry', 'lotus_leaf', 'maple', 'peach', 'mugunghwa', 'ginkgo'] },
   { id: 'villager', name: '마을 주민', items: ['z_mouse', 'z_cow', 'z_tiger', 'z_rabbit', 'z_dragon', 'z_snake', 'z_horse', 'z_sheep', 'z_monkey', 'z_chicken', 'z_dog', 'z_pig'] },
-  { id: 'animal', name: '동물', items: ['crane', 'magpie', 'butterfly', 'fish', 'turtle', 'phoenix', 'sparrow'] },
-  { id: 'trad', name: '전통 문양', items: ['dancheong', 'sipjang', 'taegeuk', 'em_maedeup', 'em_su', 'changho', 'em_guk', 'em_dang', 'knot'] },
-  { id: 'seol', name: '설날', items: ['pouch', 'yut', 'tteokguk', 'hanbok', 'c_kite', 'norigae', 'yeopjeon', 'bok', 'moonjar', 'fan', 'bell', 'daenggi', 'book'] },
   { id: 'border', name: '테두리', items: ['bd_cloud', 'bd_fan1', 'bd_wave', 'bd_lattice', 'bd_bamboo', 'bd_changho', 'bd_dangcho', 'bd_fan2', 'bd_fan3', 'bd_fan4', 'bd_vine', 'bd_geo', 'bd_knot1', 'bd_knot2', 'bd_knot3', 'bd_knot4', 'bd_knot5'] },
 ];
 

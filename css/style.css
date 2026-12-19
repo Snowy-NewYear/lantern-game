@@ -360,8 +360,8 @@ button:disabled {
 }
 .hanji-row {
   display: grid;
-  grid-template-columns: 40px repeat(6, 1fr);
-  gap: 5px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
   align-items: end;
 }
 .hanji-row > i {
@@ -1817,4 +1817,35 @@ body {
 }
 .ed-ico {
   display: flex;
+}
+
+/* 도장 목록 좌우 넘기기 버튼 (넘길 수 있을 때만) */
+.stamps-wrap {
+  position: relative;
+}
+.stamps-arrow {
+  position: absolute;
+  top: 50%;
+  width: 28px;
+  height: 44px;
+  margin-top: -24px;
+  padding: 0;
+  border: 2px solid var(--tan-deep, #d8c19a);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--brown, #4a2f20);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 36px;
+  box-shadow: 0 2px 0 var(--tan-deep, #d8c19a);
+  z-index: 2;
+}
+.stamps-arrow.l {
+  left: -4px;
+}
+.stamps-arrow.r {
+  right: -4px;
+}
+.stamps-arrow[hidden] {
+  display: none;
 }

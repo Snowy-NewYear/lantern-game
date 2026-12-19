@@ -7,6 +7,27 @@ import { bandSprite, isBand, isPix, motifSprite, pixBand, pixMain, pixScale, pix
 
 const fiberCache = new Map();
 
+/** 부드러운 얼룩 (0~1): 큰 칸 값을 이어 붙인 값 잡음 */
+const hv = (i, j) => {
+  let h = (i * 374761393 + j * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+};
+function mottle(x, y) {
+  const c = 9;
+  const X = x / c;
+  const Y = y / c;
+  const i = Math.floor(X);
+  const j = Math.floor(Y);
+  const fx = X - i;
+  const fy = Y - j;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const a = hv(i, j) + (hv(i + 1, j) - hv(i, j)) * sx;
+  const b = hv(i, j + 1) + (hv(i + 1, j + 1) - hv(i, j + 1)) * sx;
+  return a + (b - a) * sy;
+}
+
 /** 한지 섬유 결: -1(어두운 결) / 0 / +1(밝은 섬유) / +2(굵은 닥 섬유) */
 function fiber(w, h) {
   const key = `${w}x${h}`;
@@ -216,6 +237,28 @@ export class Skin {
           [r, gg, b] = [0, 1, 2].map((k) => gr[0][k] + (gr[1][k] - gr[0][k]) * t);
         }
         const fv = fib[i];
+        if (HANJI[p].fib && !gr) {
+          // 운용지: 구름처럼 은은한 얼룩 + 흰 섬유 가닥이 또렷하게 비친다
+          const mo = 1 + (mottle(x, y) - 0.5) * 0.1;
+          r *= mo;
+          gg *= mo;
+          b *= mo;
+          const wv = fv === 2 ? 0.55 : fv === 1 ? 0.22 : 0;
+          if (wv) {
+            r += (255 - r) * wv;
+            gg += (255 - gg) * wv;
+            b += (255 - b) * wv;
+          } else if (fv === -1) {
+            r *= 0.95;
+            gg *= 0.95;
+            b *= 0.95;
+          }
+          P[i * 4] = r;
+          P[i * 4 + 1] = gg;
+          P[i * 4 + 2] = b;
+          P[i * 4 + 3] = 255;
+          continue;
+        }
         const dark = (r + gg + b) / 3 < 110;
         const k = fv === 1 ? (dark ? 1.18 : 1.05) : fv === 2 ? (dark ? 1.28 : 1.09) : fv === -1 ? 0.93 : 1;
         P[i * 4] = r * k;

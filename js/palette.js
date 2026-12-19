@@ -17,7 +17,22 @@ export const HANJI = [
   // 나중에 더한 단색 (앞 번호는 저장된 풍등이 쓰므로 뒤에 붙인다)
   { id: 'bunhong', name: '분홍색', hex: '#f2a7b8', group: '단색' },
   { id: 'haneul', name: '하늘색', hex: '#a9d1ec', group: '단색' },
+  // 운용지(섬유 한지) 12색 — 보내 주신 한지 견본. 지금 한지 화면에는 이것만 보인다 (위 번호들은 예전 풍등용)
+  { id: 'w_baek', name: '백색', hex: '#e9ebee', group: 'new', fib: true },
+  { id: 'w_ok', name: '옥색', hex: '#bddfe9', group: 'new', fib: true },
+  { id: 'w_mi', name: '미색', hex: '#e7e3c6', group: 'new', fib: true },
+  { id: 'w_yeonbun', name: '연분홍', hex: '#e2abc9', group: 'new', fib: true },
+  { id: 'w_sal', name: '살색', hex: '#d8a67e', group: 'new', fib: true },
+  { id: 'w_salgu', name: '살구', hex: '#e8c6b8', group: 'new', fib: true },
+  { id: 'w_red', name: '빨강색', hex: '#c8404d', group: 'new', fib: true },
+  { id: 'w_yellow', name: '노랑색', hex: '#e2c337', group: 'new', fib: true },
+  { id: 'w_green', name: '진초록', hex: '#41704f', group: 'new', fib: true },
+  { id: 'w_purple', name: '진보라', hex: '#6c52c0', group: 'new', fib: true },
+  { id: 'w_pink', name: '진분홍', hex: '#cf5c8b', group: 'new', fib: true },
+  { id: 'w_bam', name: '밤색', hex: '#7f5d5d', group: 'new', fib: true },
 ];
+/** 한지 화면에 보이는 한지 번호 (새 12색) */
+export const PAPER_CHOICES = HANJI.map((h, i) => (h.group === 'new' ? i : -1)).filter((i) => i >= 0);
 
 export const INK = [
   { id: 'red', name: '다홍', hex: '#c7372d' },

@@ -45,7 +45,8 @@ test('마을 12지 동물이 문양 목록에 모두 있고, 목록의 문양은
   const animals = CATEGORIES.find((c) => c.id === 'villager').items;
   for (const a of ['mouse', 'cow', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'chicken', 'dog', 'pig']) assert.ok(animals.includes(`z_${a}`), a);
   for (const c of CATEGORIES) for (const k of c.items) assert.ok(MOTIFS[k]?.pix, k);
-  assert.ok(!CATEGORIES.some((c) => c.id === 'cute'));
+  assert.ok(!CATEGORIES.some((c) => c.id === 'cute' || c.id === 'animal'));
+  assert.deepEqual(CATEGORIES.map((c) => c.id), ['seol', 'trad', 'nature', 'plant', 'villager', 'border']);
 });
 
 test('모든 모양: 면마다 텍셀이 있고 꽃·동물 모양이 있다', () => {

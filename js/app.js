@@ -4,7 +4,7 @@
 import { trimPad } from './trim.js';
 import { pixIcon } from './icons.js';
 import { SHAPES, geometry, TEX_S } from './shapes.js';
-import { HANJI, INK, hexToRgb, patternAt } from './palette.js';
+import { HANJI, INK, PAPER_CHOICES, hexToRgb, patternAt } from './palette.js';
 import { CATEGORIES, MOTIFS, isBand, isPix, isSprite, aspect, pixMain, thumb } from './motifs.js';
 import { LIMITS, changeShape, hasAnyPaper, newDesign, sanitizeDesign, uid } from './design.js';
 import { LanternView, lanternSprite } from './view.js';
@@ -96,9 +96,9 @@ const S = {
   visited: new Set(['shape']),
   editing: null, // 보관함에서 다시 꾸미는 풍등 id
   made: Date.now(),
-  paperColor: 0,
+  paperColor: PAPER_CHOICES[2],
   paperTool: 'stick',
-  cat: 'nature',
+  cat: 'seol',
   sel: null, // 고른 문양 id
   hist: [],
   draft: null,
@@ -635,25 +635,40 @@ function pieceCanvas(i) {
       g.fillStyle = `rgb(${Math.min(255, pr * k * shade)},${Math.min(255, pg * k * shade)},${Math.min(255, pb * k * shade)})`;
       g.fillRect(x, y, 1, 1);
     }
-  // 섬유 한 가닥
-  g.fillStyle = 'rgba(255,255,255,.35)';
-  g.fillRect(4, 4, 5, 1);
-  g.fillRect(12, 9, 4, 1);
+  // 섬유 가닥 (운용지는 흰 섬유가 또렷하게)
+  if (HANJI[i].fib) {
+    g.fillStyle = 'rgba(255,255,255,.6)';
+    for (let n = 0; n < 7; n++) {
+      let x = 1 + rnd() * 19;
+      let y = 1 + rnd() * 11;
+      const dx = rnd() < 0.5 ? 1 : -1;
+      for (let t = 0; t < 3 + rnd() * 3; t++) {
+        g.fillRect(Math.round(x), Math.round(y), 1, 1);
+        x += dx;
+        y += rnd() < 0.4 ? (rnd() < 0.5 ? 1 : -1) : 0;
+      }
+    }
+  } else {
+    g.fillStyle = 'rgba(255,255,255,.35)';
+    g.fillRect(4, 4, 5, 1);
+    g.fillRect(12, 9, 4, 1);
+  }
   pieceCache[i] = c;
   return c;
 }
 
 function trayPaper() {
   const rows = el('div', { class: 'hanji-rows' });
-  for (const group of ['단색', '문양']) {
-    const row = el('div', { class: 'hanji-row' }, el('i', {}, group));
-    HANJI.forEach((h, i) => {
-      if (h.group !== group) return;
+  // 한지 12장: 6장씩 두 줄 (글자·분류 없이)
+  for (let r0 = 0; r0 < PAPER_CHOICES.length; r0 += 6) {
+    const row = el('div', { class: 'hanji-row' });
+    for (const i of PAPER_CHOICES.slice(r0, r0 + 6)) {
+      const h = HANJI[i];
       const cv = el('canvas');
       cv.width = 22;
       cv.height = 14;
       cv.getContext('2d').drawImage(pieceCanvas(i), 0, 0);
-      const b = el('button', { class: `piece ${S.paperColor === i && S.paperTool === 'stick' ? 'on' : ''}`, 'aria-label': `${h.name} 한지` }, cv);
+      const b = el('button', { class: `piece ${S.paperColor === i && S.paperTool === 'stick' ? 'on' : ''}`, 'aria-label': `${h.name} 한지`, title: h.name }, cv);
       b.onclick = () => {
         S.paperColor = i;
         S.paperTool = 'stick';
@@ -661,7 +676,7 @@ function trayPaper() {
         trayPaper();
       };
       row.append(b);
-    });
+    }
     rows.append(row);
   }
   const tools = el(
@@ -764,7 +779,7 @@ function trayDecor() {
   }
   // 2줄: (평소) 문양 도장들 | (고른 문양) 크기 단계 막대 — 이미 고른 뒤엔 다른 도장을 보이지 않는다
   if (m) inner.append(el('div', { class: 'row size-row' }, sizeSteps(m, isBand(m.k))));
-  const list = el('div', { class: 'stamps', style: { height: '68px', display: m ? 'none' : '' } });
+  const list = el('div', { class: 'stamps', style: { height: '68px' } });
   const cat = CATEGORIES.find((c) => c.id === S.cat);
   for (const k of cat.items) {
     const info = MOTIFS[k];
@@ -773,7 +788,35 @@ function trayDecor() {
     b.onclick = () => placeMotif(k, b);
     list.append(b);
   }
-  inner.append(list);
+  // 좌우로 넘기기: 스크롤 막대는 숨기고, 더 넘길 수 있는 쪽에만 < > 버튼
+  const arrowL = el('button', { class: 'stamps-arrow l', 'aria-label': '앞 도장 보기' }, '‹');
+  const arrowR = el('button', { class: 'stamps-arrow r', 'aria-label': '뒤 도장 보기' }, '›');
+  const syncArrows = () => {
+    const max = list.scrollWidth - list.clientWidth;
+    arrowL.hidden = list.scrollLeft <= 2;
+    arrowR.hidden = list.scrollLeft >= max - 2;
+  };
+  const page = (dir) => {
+    sfx.tap();
+    list.scrollBy({ left: dir * Math.max(80, list.clientWidth - 70), behavior: 'smooth' });
+  };
+  arrowL.onclick = () => page(-1);
+  arrowR.onclick = () => page(1);
+  list.addEventListener('scroll', syncArrows, { passive: true });
+  // 마우스 휠(세로)로도 옆으로 넘긴다
+  list.addEventListener(
+    'wheel',
+    (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        list.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    },
+    { passive: false },
+  );
+  const wrap = el('div', { class: 'stamps-wrap', style: { display: m ? 'none' : '' } }, list, arrowL, arrowR);
+  inner.append(wrap);
+  requestAnimationFrame(syncArrows);
   // 3줄: (고른 문양) 크기·회전·복제·삭제 | (평소) 취소·초기화
   if (m) {
     const edit = (fn) => () => {
@@ -883,7 +926,7 @@ function duplicateMotif(m) {
 }
 
 // 한지 번호 → 어울리는 문양 색(INK 번호): 아이보리엔 다홍, 남색엔 황금, 하늘색엔 남색 …
-const HARMONY = [0, 7, 3, 7, 0, 3, 2, 5, 1, 0, 0, 1, 5, 1];
+const HARMONY = [0, 7, 3, 7, 0, 3, 2, 5, 1, 0, 0, 1, 5, 1, /* 운용지 12색 */ 0, 1, 0, 6, 0, 0, 7, 0, 7, 3, 7, 3];
 
 /** 정면 가운데에 문양 찍기 (도장: 인주 → 쿵 / 종이: 팔랑 → 착) */
 function placeMotif(k, btn) {
