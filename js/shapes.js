@@ -465,7 +465,8 @@ function moonGeometry() {
         const dO = Math.hypot(x - O.x, y - O.y);
         const dI = Math.hypot(x - I.x, y - I.y);
         // 두께 방향 위치: 0 바깥 가장자리 ~ 1 안쪽 가장자리
-        const tw = Math.max(0, Math.min(1, (O.r - dO) / Math.max(0.02, O.r - dO + dI - I.r)));
+        const thick = Math.max(0.02, O.r - dO + dI - I.r); // 이 자리의 몸통 두께
+        const tw = Math.max(0, Math.min(1, (O.r - dO) / thick));
         const across = tw * 2 - 1;
         const nz = Math.sqrt(Math.max(0, 1 - across * across));
         let a = Math.atan2(y - O.y, x - O.x);
@@ -478,7 +479,8 @@ function moonGeometry() {
         const nx = Math.cos(a) * (0.5 - tw);
         const ny = Math.sin(a) * (0.5 - tw);
         const shade = 0.72 + 0.28 * nz + 0.3 * (-nx * 0.55 + ny * 0.6);
-        const ribLine = Math.abs(tw - 0.5) * (O.r - I.r) < RIB * 0.7;
+        // 가운데 뼈대: 실제 거리로 재서 다른 뼈대와 같은 굵기 (예전엔 두꺼운 곳일수록 굵어졌다)
+        const ribLine = Math.abs(tw - 0.5) * thick < RIB * 0.5;
         return { face: seg, shade, ribLine, su: 1.2 * Math.asin(Math.max(-1, Math.min(1, x / 1.2))), sv: O.y + O.r - y };
       }
       for (let t = 0.02; t <= DEPTH; t += 0.02) {
