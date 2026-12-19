@@ -1,5 +1,5 @@
 // 소원 공방 — 화면 흐름과 조작
-// 공방 입장 → 모양 → 한지 → 꾸미기 → 소원 적기 → 완성 → 날리기 → 소원의 밤하늘
+// 공방 입장 → 모양 → 한지 → 꾸미기 → 한마디 남기기 → 완성 → 날리기 → 소원의 밤하늘
 
 import { trimPad } from './trim.js';
 import { pixIcon } from './icons.js';
@@ -49,7 +49,7 @@ const tray = $('#tray');
 const panel = $('#panel');
 const view = new LanternView($('#lantern'));
 
-// 순서: (준비 연출) → 소원 적기 → 모양 → 한지 → 꾸미기 → 완성 → 날리기
+// 순서: (준비 연출) → 한마디 남기기 → 모양 → 한지 → 꾸미기 → 완성 → 날리기
 const STEPS = ['wish', 'shape', 'paper', 'decor', 'done'];
 const INFO = {
   start: { title: '소원 공방', guide: '새해 소원을 하늘로' },
@@ -57,7 +57,7 @@ const INFO = {
   shape: { title: '모양 고르기', guide: '원하는 풍등을 골라요', chip: '모양' },
   paper: { title: '한지 붙이기', guide: '풍등에 색을 입혀요', chip: '한지' },
   decor: { title: '풍등 꾸미기', guide: '나만의 문양을 더해요', chip: '꾸미기' },
-  wish: { title: '소원 적기', guide: '2027년의 소원을 쪽지에 적어요', chip: '소원' },
+  wish: { title: '한마디 남기기', guide: '2027년의 소원이나 응원을 쪽지에 남겨요', chip: '한마디' },
   done: { title: '풍등 완성!', guide: '소원을 하늘로', chip: '완성' },
   fly: { title: '풍등 날리기', guide: '불꽃을 꾹 눌러요' },
   sky: { title: '소원의 밤하늘', guide: '내 소원이 빛나는 곳' },
@@ -605,7 +605,7 @@ function openHowTo() {
     ['모양', '풍등 뼈대를 골라요. 8가지가 있어요.'],
     ['한지', '한지를 골라 면을 눌러 붙여요. 끌면 여러 면에 한 번에! 모든 면을 붙여야 해요.'],
     ['꾸미기', '도장을 눌러 찍고, 끌어서 옮겨요. 크기·돌리기·색도 바꿀 수 있어요.'],
-    ['소원', '앞면에 새해 소원을 적어요.'],
+    ['한마디', '쪽지에 새해 소원이나 응원 한마디를 남겨요.'],
     ['날리기', '불꽃 버튼을 꾹 눌러 불을 붙이면 풍등이 하늘로 올라가요.'],
     ['밤하늘', '풍등은 하루 동안 떠 있다가 내려와요. 다른 친구 풍등에 🔥응원도 보내요.'],
   ];
@@ -701,7 +701,7 @@ function renderTray() {
 function trayPrep() {
   const label = el('span', { class: 'label grow', style: { textAlign: 'center' } }, '한지 걸이대를 밀어 들여와요');
   const to = S.afterPrep || 'wish';
-  const nextLabel = to === 'wish' ? '소원 적기' : '이어서 만들기';
+  const nextLabel = to === 'wish' ? '한마디 남기기' : '이어서 만들기';
   const next = nextBtn(nextLabel, () => go(to));
   // 준비가 끝나기 전엔 [SKIP]: 연출을 건너뛰고 바로 다음으로
   next.textContent = 'SKIP';
@@ -732,7 +732,7 @@ function trayPrep() {
     at(PREP_T.msg[1], fade),
     at(PREP_T.q26[0], () => say(q.q26, '2026년을 돌아보며')),
     at(PREP_T.q26[1], fade), // 등불이 켜지기 전에 살며시 사라진다
-    at(PREP_T.q27, () => say(q.q27, '2027년을 생각하며')), // 등불이 다 켜지면 새해 질문 (소원 적기 전까지 그대로)
+    at(PREP_T.q27, () => say(q.q27, '2027년을 생각하며')), // 등불이 다 켜지면 새해 질문 (한마디 남기기 전까지 그대로)
     at(PREP_T.done, done),
   ];
 }
@@ -1282,7 +1282,7 @@ function saveToBox() {
   toast(res.ok ? '내 풍등에 저장했어요' : '저장 공간이 부족해요');
 }
 
-// ───────────────────────── 소원 적기 ─────────────────────────
+// ───────────────────────── 한마디 남기기 (소원·응원 쪽지) ─────────────────────────
 
 let fiberUrl = null;
 function fiberBg() {
@@ -1335,7 +1335,7 @@ function renderWish() {
       ),
     );
   const count = el('span', { class: 'count' }, `${[...t.t].length}/${LIMITS.PHRASE}`);
-  const input = el('input', { class: 'write', type: 'text', maxlength: String(LIMITS.PHRASE), value: t.t, enterkeyhint: 'done', 'aria-label': '쪽지에 적을 소원' });
+  const input = el('input', { class: 'write', type: 'text', maxlength: String(LIMITS.PHRASE), value: t.t, enterkeyhint: 'done', 'aria-label': '쪽지에 남길 한마디' });
   let snapT = 0;
   const setText = (v, snap) => {
     commit((dd) => ((dd.text.t = v), (dd.text.on = true), (dd.text.mode = 'tag')), { snap });
@@ -1381,7 +1381,7 @@ function renderWish() {
     'div',
     { class: 'panel-foot' },
     el('button', { class: 'btn', on: { click: () => go('start') } }, '이전'),
-    el('button', { class: 'btn go', on: { click: () => (S.design.text.t.trim() ? go('shape') : toast('쪽지에 소원을 적어 주세요')) } }, '풍등 만들기'),
+    el('button', { class: 'btn go', on: { click: () => (S.design.text.t.trim() ? go('shape') : toast('쪽지에 한마디를 남겨 주세요')) } }, '풍등 만들기'),
   );
   const keepScroll = panel.querySelector('.lbody')?.scrollTop || 0;
   panel.replaceChildren(letter, foot);
@@ -1389,7 +1389,7 @@ function renderWish() {
   sizeWishPanel();
 }
 
-/** 소원 적기 화면 위쪽: 끈에 매달린 쪽지 미리보기 */
+/** 한마디 남기기 화면 위쪽: 끈에 매달린 쪽지 미리보기 */
 function drawTagPreview() {
   if (S.screen !== 'wish') return;
   const top = $('#steps').getBoundingClientRect().bottom + 2;
@@ -1436,7 +1436,7 @@ function drawTagPreview() {
     g.fillStyle = 'rgba(120,96,80,.45)';
     g.font = `600 ${Math.round(11 * k * s * 0.6)}px SnowText, sans-serif`;
     g.textAlign = 'center';
-    g.fillText('소원', (r.x + r.w / 2) * k, (r.y + r.h / 2) * k);
+    g.fillText('한마디', (r.x + r.w / 2) * k, (r.y + r.h / 2) * k);
   }
   box.style.top = `${top}px`;
   box.style.height = `${bottom - top}px`;
