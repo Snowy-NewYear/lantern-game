@@ -99,36 +99,22 @@ function drawHorizon(g, x, y, w, h, dark, warm) {
   g.imageSmoothingEnabled = false;
   g.drawImage(c, x, y + h - ih, w, ih);
 }
-export const horizonReady = new Promise((res) => onHorizon(res));
+// 밤 그림: 해가 있던 부분을 잘라 내고 양쪽 산을 이어 붙인 것 (밤하늘·날리기)
+const HZN = new Image();
+HZN.src = new URL('../assets/village/horizon_night.png', import.meta.url).href;
+const hznReady = new Promise((res) => (HZN.complete && HZN.naturalWidth ? res() : ((HZN.onload = res), (HZN.onerror = res))));
+export const horizonReady = Promise.all([new Promise((res) => onHorizon(res)), hznReady]);
 /** 넓은 하늘(밤하늘·날리기) 아래에 마을 배경 그림을 가로로 이어 붙인다. baseY = 그림 바닥, height = 그림 높이 */
 export function drawVillageHorizon(g, WW, baseY, height, { dark = 0.5, warm = 0 } = {}) {
-  if (!HZ.complete || !HZ.naturalWidth) return;
+  // 밤(어두울 때)엔 해 없는 그림
+  const SRC = dark > 0.4 && HZN.complete && HZN.naturalWidth ? HZN : HZ;
+  if (!SRC.complete || !SRC.naturalWidth) return;
   // 원본 크기로 색을 입힌 뒤, 그릴 때 늘린다 (고해상도 캔버스에서 또렷하게)
   const c = document.createElement('canvas');
-  c.width = HZ.width;
-  c.height = HZ.height;
+  c.width = SRC.width;
+  c.height = SRC.height;
   const d = c.getContext('2d');
-  d.drawImage(HZ, 0, 0);
-  // 밤에는 그림 속 해를 은은한 달로 (노란 칸만 골라 빛 바랜 달빛으로)
-  let moon = null;
-  if (dark > 0.4) {
-    const im = d.getImageData(0, 0, c.width, c.height);
-    const p = im.data;
-    moon = d.createImageData(c.width, c.height);
-    const m = moon.data;
-    for (let i = 0; i < p.length; i += 4) {
-      const r = p[i];
-      const g2 = p[i + 1];
-      const b = p[i + 2];
-      if (p[i + 3] && r > 215 && g2 > 165 && b < 215 && r - b > 25) {
-        const v = (r + g2 + b) / 3;
-        m[i] = Math.min(255, v * 0.98 + 18);
-        m[i + 1] = Math.min(255, v * 0.98 + 16);
-        m[i + 2] = Math.min(255, v * 0.9 + 4);
-        m[i + 3] = 255;
-      }
-    }
-  }
+  d.drawImage(SRC, 0, 0);
   d.globalCompositeOperation = 'source-atop';
   if (warm > 0) {
     d.fillStyle = `rgba(255,150,120,${(0.22 * warm).toFixed(3)})`;
@@ -138,18 +124,8 @@ export function drawVillageHorizon(g, WW, baseY, height, { dark = 0.5, warm = 0 
     d.fillStyle = `rgba(30,30,80,${(0.62 * dark).toFixed(3)})`;
     d.fillRect(0, 0, c.width, c.height);
   }
-  if (moon) {
-    const mc = document.createElement('canvas');
-    mc.width = c.width;
-    mc.height = c.height;
-    mc.getContext('2d').putImageData(moon, 0, 0);
-    d.globalCompositeOperation = 'source-over';
-    d.globalAlpha = 0.85;
-    d.drawImage(mc, 0, 0);
-    d.globalAlpha = 1;
-  }
-  const k = height / HZ.height;
-  const tw = HZ.width * k;
+  const k = height / SRC.height;
+  const tw = SRC.width * k;
   const sm = g.imageSmoothingEnabled;
   g.imageSmoothingEnabled = k * (g.getTransform?.().a || 1) < 1; // 줄일 땐 부드럽게, 늘릴 땐 도트 그대로
   for (let x = -Math.round(tw * 0.3); x < WW; x += tw) g.drawImage(c, x, baseY - height, tw, height);
@@ -598,21 +574,7 @@ function drawDeskProps(g, W, baseY) {
   R(g, cx - 1, cy - 1, 18, 2, '#6f9a8c');
   for (const [dx, dy] of [[5, 7], [6, 8], [9, 13], [10, 14], [4, 17], [11, 19]]) P(g, cx + dx, cy + dy, '#79a798'); // 빙렬
   R(g, cx + 4, cy + 9, 8, 3, '#6d9b8c'); // 띠 무늬
-  // ── 오른쪽 위: 붓 한 자루를 붓받침에 + 도장·인주
-  const rx = 90;
-  const ry = baseY - 62;
-  R(g, rx, ry + 10, 34, 3, '#5a3a24'); // 붓받침
-  R(g, rx + 2, ry + 7, 3, 4, '#5a3a24');
-  R(g, rx + 28, ry + 7, 3, 4, '#5a3a24');
-  dline(g, rx - 2, ry + 7, rx + 30, ry + 7, 2, '#c08a4c'); // 누운 붓
-  R(g, rx - 6, ry + 6, 5, 4, '#f1ead8'); // 붓털
-  R(g, rx - 8, ry + 7, 2, 2, '#1c1b20'); // 먹 묻은 끝
-  R(g, rx + 30, ry + 6, 3, 4, '#c8443a');
-  R(g, rx + 8, ry + 18, 10, 7, '#7a1e1a'); // 인주함
-  R(g, rx + 9, ry + 19, 8, 4, '#d23a2e');
-  R(g, rx + 22, ry + 15, 5, 9, '#c9a36a'); // 도장
-  R(g, rx + 22, ry + 15, 5, 1, '#e6c48a');
-  R(g, rx + 22, ry + 24, 5, 1, '#b02a22');
+  // (오른쪽 위 붓받침·도장·인주는 붓통과 겹쳐서 뺐다)
 }
 
 export function drawDesk(g, W, H) {

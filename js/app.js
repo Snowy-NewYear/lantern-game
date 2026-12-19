@@ -64,7 +64,25 @@ const INFO = {
   box: { title: '내 풍등', guide: '내가 만든 풍등을 다시 봐요' },
   npcadmin: { title: '마을 사람 풍등', guide: '관리자 · 고치면 모두에게 보여요' },
 };
-const FLY_LINES = ['소원이 이루어지기를', '당신의 새해를 응원해요', '모든 소원이 하늘에 닿기를'];
+const FLY_LINES = ['소원이 이루어지기를', '당신의 2027년을 응원합니다.', '모든 소원이 하늘에 닿기를'];
+// 하늘에 뜨는 풍등은 최대 30개, 풍등은 하루 3개까지
+const SKY_MAX = 30;
+const DAILY_MAX = 3;
+const DAILY_KEY = 'sv_lamp_daily';
+const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD (기기 시간대)
+function dailyCount() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DAILY_KEY) || 'null');
+    return d && d.d === today() ? Number(d.n) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+function addDaily() {
+  try {
+    localStorage.setItem(DAILY_KEY, JSON.stringify({ d: today(), n: dailyCount() + 1 }));
+  } catch {}
+}
 
 // ───────────────────────── 시작 화면의 견본 풍등 (완성된 모습) ─────────────────────────
 
@@ -628,6 +646,11 @@ function renderStart() {
 }
 
 function startMaking(fresh) {
+  if (dailyCount() >= DAILY_MAX) {
+    sfx.tap();
+    toast(`풍등은 하루 ${DAILY_MAX}개까지 만들 수 있어요. 내일 또 만들어요!`);
+    return;
+  }
   sfx.wood();
   if (fresh || !S.draft) {
     S.design = newDesign();
@@ -1701,6 +1724,7 @@ function launched() {
     app.append(pop);
     setTimeout(() => pop.remove(), 3700);
   }, 1200);
+  if (!S.refly) addDaily(); // 새로 만든 풍등만 센다 ([다시 날리기]는 빼고)
   const rec = currentRecord(Date.now());
   store.upsertMine(rec);
   // 모두의 밤하늘에 올린다 (서버가 없으면 이 기기에만)
@@ -1761,7 +1785,10 @@ function startSky() {
   let othersNow = [];
   const show = (others) => {
     othersNow = others;
-    const items = [...mineItems, ...npcItems, ...others.map((r) => ({ key: r.key, design: r.design, local: r }))];
+    // 방금 날린 내 풍등 → 마을 사람 풍등 → 나머지(내 풍등·다른 사람) 순으로 최대 30개
+    const just = mineItems.filter((x) => x.mine);
+    const rest = [...mineItems.filter((x) => !x.mine), ...others.map((r) => ({ key: r.key, design: r.design, local: r }))];
+    const items = [...just, ...npcItems, ...rest].slice(0, SKY_MAX);
     sk.setItems(items);
     status.textContent = items.length ? `${items.length}개의 소원이 떠 있어요 · 옆으로 밀어 둘러보기` : '지금 떠 있는 풍등이 없어요 · 옆으로 밀어 둘러보기';
   };

@@ -2333,3 +2333,8 @@ body {
 #guide {
   display: none;
 }
+
+/* 날리기 응원 문구: 준비 연출의 질문과 같은 크기 */
+.wish-pop {
+  font-size: 21px;
+}
