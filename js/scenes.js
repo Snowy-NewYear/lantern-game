@@ -128,7 +128,17 @@ export function drawVillageHorizon(g, WW, baseY, height, { dark = 0.5, warm = 0 
   const tw = SRC.width * k;
   const sm = g.imageSmoothingEnabled;
   g.imageSmoothingEnabled = k * (g.getTransform?.().a || 1) < 1; // 줄일 땐 부드럽게, 늘릴 땐 도트 그대로
-  for (let x = -Math.round(tw * 0.3); x < WW; x += tw) g.drawImage(c, x, baseY - height, tw, height);
+  // 그림 오른쪽 끝과 왼쪽 끝이 이어지지 않아서, 한 장 걸러 좌우를 뒤집어 붙인다 (이음매가 늘 거울처럼 맞는다)
+  let i = 0;
+  for (let x = -Math.round(tw * 0.3); x < WW; x += tw, i++) {
+    if (i % 2) {
+      g.save();
+      g.translate(x + tw, 0);
+      g.scale(-1, 1);
+      g.drawImage(c, 0, baseY - height, tw, height);
+      g.restore();
+    } else g.drawImage(c, x, baseY - height, tw, height);
+  }
   g.imageSmoothingEnabled = sm;
 }
 export function outsideView(g, x, y, w, h, seed, sky = null) {
