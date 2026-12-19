@@ -761,8 +761,9 @@ function trayDecor() {
     const own = isSprite(m.k);
     inner.append(el('div', { class: 'row', style: { height: '32px' } }, el('span', { class: 'label' }, `${MOTIFS[m.k].name}${own ? ' · 마을 그림 그대로' : ''}`), el('span', { class: 'grow' }), own ? null : inks));
   }
-  // 2줄: 문양 도장들 (늘 보인다 → 빠르게 여러 개 찍기)
-  const list = el('div', { class: 'stamps', style: { height: '68px' } });
+  // 2줄: (평소) 문양 도장들 | (고른 문양) 크기 단계 막대 — 이미 고른 뒤엔 다른 도장을 보이지 않는다
+  if (m) inner.append(el('div', { class: 'row size-row', style: { height: '68px' } }, sizeSteps(m, isBand(m.k))));
+  const list = el('div', { class: 'stamps', style: { height: '68px', display: m ? 'none' : '' } });
   const cat = CATEGORIES.find((c) => c.id === S.cat);
   for (const k of cat.items) {
     const info = MOTIFS[k];
@@ -784,7 +785,6 @@ function trayDecor() {
       el(
         'div',
         { class: 'row', style: { gap: '4px' } },
-        sizeSlider(m, band),
         band ? null : el('button', { class: 'mini', 'aria-label': '왼쪽으로 돌리기', on: { click: edit((x) => (x.r = (x.r - 15 + 360) % 360)) } }, '⟲'),
         band ? null : el('button', { class: 'mini', 'aria-label': '오른쪽으로 돌리기', on: { click: edit((x) => (x.r = (x.r + 15) % 360)) } }, '⟳'),
         el('button', { class: 'mini', on: { click: () => duplicateMotif(m) } }, '복제'),
@@ -809,14 +809,51 @@ function trayDecor() {
   view.dirty = true;
 }
 
-/** 크기 조절 (32칸 픽셀 그림을 1배·2배·3배·4배로) + 두 손가락으로도 */
-function sizeSlider(m, band) {
-  const max = band ? 3 : 4;
-  const r = el('input', { type: 'range', class: 'size-range', min: '1', max: String(max), step: '1', value: String(m.z), 'aria-label': '크기' });
-  r.addEventListener('pointerdown', snapshot);
-  r.addEventListener('keydown', snapshot, { once: true });
-  r.addEventListener('input', () => commit((d) => (d.motifs.find((x) => x.id === m.id).z = Math.max(1, Math.min(max, +r.value))), { snap: false }));
-  return el('span', { class: 'row grow', style: { gap: '3px', minWidth: '70px' } }, el('span', { class: 'label' }, '크기'), r);
+/** 크기 단계 막대: 크기는 이어지지 않고 단계(도장 5단계·띠 4단계)로만 바뀌니 단계마다 점을 찍어 보여 준다. 누르거나 끌어서 고른다 */
+function sizeSteps(m, band) {
+  const max = band ? 4 : 5;
+  const set = (z) => {
+    z = Math.max(1, Math.min(max, z));
+    if (z === m.z) return;
+    commit((d) => (d.motifs.find((x) => x.id === m.id).z = z), { snap: false });
+    m = selMotif() || m;
+    paint();
+    sfx.tap();
+  };
+  const bar = el('div', { class: 'steps', role: 'slider', 'aria-label': '크기', 'aria-valuemin': '1', 'aria-valuemax': String(max), tabindex: '0' });
+  const fill = el('i', { class: 'steps-fill' });
+  bar.append(el('i', { class: 'steps-track' }), fill);
+  const dots = [];
+  for (let z = 1; z <= max; z++) {
+    const d = el('b', { class: 'step', style: { left: `${((z - 1) / (max - 1)) * 100}%` } }, el('span', {}, String(z)));
+    d.style.setProperty('--d', `${10 + z * 3}px`); // 단계가 클수록 점도 크게
+    dots.push(d);
+    bar.append(d);
+  }
+  function paint() {
+    bar.setAttribute('aria-valuenow', String(m.z));
+    fill.style.width = `${((m.z - 1) / (max - 1)) * 100}%`;
+    dots.forEach((d, i) => {
+      d.classList.toggle('on', i + 1 === m.z);
+      d.classList.toggle('past', i + 1 < m.z);
+    });
+  }
+  const pick = (e) => {
+    const r = bar.getBoundingClientRect();
+    set(1 + Math.round(((e.clientX - r.left) / r.width) * (max - 1)));
+  };
+  bar.addEventListener('pointerdown', (e) => {
+    snapshot();
+    bar.setPointerCapture(e.pointerId);
+    pick(e);
+  });
+  bar.addEventListener('pointermove', (e) => bar.hasPointerCapture(e.pointerId) && pick(e));
+  bar.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') (snapshot(), set(m.z + 1));
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') (snapshot(), set(m.z - 1));
+  });
+  paint();
+  return el('div', { class: 'row grow', style: { gap: '10px' } }, el('span', { class: 'label' }, '크기'), el('span', { class: 'steps-ico small' }, '작게'), bar, el('span', { class: 'steps-ico' }, '크게'));
 }
 
 function duplicateMotif(m) {
@@ -1231,7 +1268,7 @@ canvas.addEventListener('pointermove', (e) => {
     commit(
       (dd) => {
         const x = dd.motifs.find((q) => q.id === m.id);
-        x.z = Math.max(1, Math.min(band ? 3 : 4, Math.round(drag.s0 * (d / drag.d0))));
+        x.z = Math.max(1, Math.min(band ? 4 : 5, Math.round(drag.s0 * (d / drag.d0))));
         if (!band) x.r = Math.round((drag.r0 + ((ang - drag.a0) * 180) / Math.PI + 360) % 360);
       },
       { snap: false },

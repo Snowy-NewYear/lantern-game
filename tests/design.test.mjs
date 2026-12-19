@@ -27,7 +27,7 @@ test('밖에서 온 값은 길이·범위를 정리한다', () => {
   assert.equal(d.shape, 'wish');
   assert.ok(d.papers.every((p) => p === -1 || (p >= 0 && p < 12)));
   assert.equal(d.motifs.length, 1);
-  assert.ok(d.motifs[0].x >= 0 && d.motifs[0].x < 1 && d.motifs[0].y <= 1 && d.motifs[0].z >= 1 && d.motifs[0].z <= 4);
+  assert.ok(d.motifs[0].x >= 0 && d.motifs[0].x < 1 && d.motifs[0].y <= 1 && d.motifs[0].z >= 1 && d.motifs[0].z <= 5);
   assert.equal(d.text.t.length, LIMITS.PHRASE);
   assert.equal(d.wish, undefined);
 });

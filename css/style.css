@@ -1719,3 +1719,69 @@ body {
   font-size: 13px;
   color: var(--brown);
 }
+
+/* 크기 단계 막대 (단계마다 점, 고른 단계는 크게) */
+.steps {
+  position: relative;
+  flex: 1;
+  height: 44px;
+  margin: 0 12px;
+  touch-action: none;
+  cursor: pointer;
+  outline: none;
+}
+.steps-track,
+.steps-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 3px;
+  background: #e8dcc6;
+  width: 100%;
+}
+.steps-fill {
+  background: var(--indigo-soft, #7d6fc0);
+  width: 0;
+}
+.step {
+  position: absolute;
+  top: 50%;
+  width: var(--d);
+  height: var(--d);
+  margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2);
+  border-radius: 50%;
+  background: #fffaf0;
+  border: 2px solid #d8c7a6;
+  box-sizing: border-box;
+}
+.step span {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 3px);
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 700;
+  color: #a8957a;
+}
+.step.past {
+  border-color: var(--indigo-soft, #7d6fc0);
+  background: #e9e4fa;
+}
+.step.on {
+  border-color: var(--indigo, #3b2f7a);
+  background: var(--indigo, #3b2f7a);
+  box-shadow: 0 0 0 3px rgba(125, 111, 192, 0.28);
+}
+.step.on span {
+  color: var(--indigo, #3b2f7a);
+}
+.steps-ico {
+  font-size: 12px;
+  color: var(--brown, #6b4a3a);
+  white-space: nowrap;
+}
+.steps-ico.small {
+  font-size: 10px;
+}

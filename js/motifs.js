@@ -97,9 +97,9 @@ export function pixMain(k, c) {
 }
 /** 크기 단계(z) → 원래 그림의 몇 배 (동물 얼굴은 큰 그림이라 반으로 시작, 띠는 1·2·3배) */
 export function pixScale(k, zi) {
-  if (isBand(k)) return [1, 2, 3][Math.min(2, zi)];
-  if (CUTE[k]?.fixed) return [0.25, 0.375, 0.5, 1][zi];
-  return [0.5, 0.75, 1, 2][zi];
+  if (isBand(k)) return [1, 2, 3, 4][Math.min(3, zi)];
+  if (CUTE[k]?.fixed) return [0.25, 0.375, 0.5, 1, 1.5][Math.min(4, zi)];
+  return [0.5, 0.75, 1, 2, 3][Math.min(4, zi)];
 }
 const hashJ = (x, y, s) => {
   let h = (x * 374761393 + y * 668265263 + s * 2246822519) | 0;

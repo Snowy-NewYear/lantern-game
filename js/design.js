@@ -53,7 +53,7 @@ export function sanitizeDesign(raw) {
     .slice(0, LIMITS.MOTIFS)
     .map((m, i) => {
       const band = !!MOTIFS[m.k].band;
-      const zMax = band ? 3 : 4;
+      const zMax = band ? 4 : 5;
       const z = Number.isInteger(m.z) ? m.z : Math.round((num(m.s, 0.3) * 210) / (band ? 10 : 32));
       return {
         id: typeof m.id === 'string' ? m.id.slice(0, 12) : `m${i}`,

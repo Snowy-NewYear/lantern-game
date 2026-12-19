@@ -304,7 +304,7 @@ export class Skin {
     const M = this.motifL;
     const rgb = [...(INK_RGB[m.c] ?? INK_RGB[0])];
     // 도장 크기: 풍등 도트 그대로 (크기 단계마다 몇 칸짜리 그림인지)
-    const zi = Math.max(1, Math.min(4, m.z | 0)) - 1;
+    const zi = Math.max(1, Math.min(5, m.z | 0)) - 1;
     const res = this.res || TEX_S;
     const z = 1;
     const c = surfaceAt(g, m.x * W, m.y * H);
@@ -345,7 +345,7 @@ export class Skin {
     } else {
       const sp = isPix(m.k)
         ? pixSprite(m.k, pixMain(m.k, m.c), m.r, pixScale(m.k, zi) * (res / TEX_S))
-        : motifSprite(m.k, rgb, m.r, Math.max(4, Math.round(STAMP_PX[zi] * (res / TEX_S))));
+        : motifSprite(m.k, rgb, m.r, Math.max(4, Math.round(STAMP_PX[Math.min(3, zi)] * (res / TEX_S))));
       const rx = Math.ceil(sp.w * z) + 4;
       const ry = Math.ceil(sp.h * z) + 4;
       const cx = Math.round(m.x * W);
