@@ -319,7 +319,7 @@ function go(screen, opts = {}) {
   $('#back').style.visibility = screen === 'start' ? 'hidden' : 'visible';
   $('#back').setAttribute('aria-label', '이전');
   $('#back').textContent = '◀';
-  setGear(screen === 'start' ? 'close' : 'gear');
+  setGear('gear'); // 시작 화면도 오른쪽 위는 설정 (마을로는 아래 버튼)
   closeOverlay();
   renderSteps();
   renderTray();
@@ -515,7 +515,7 @@ function renderStart() {
     el('div', { class: 'plaque' }, el('b', {}, '소원 공방'), el('span', {}, '새해 소원을 하늘로')),
   );
   app.append(card);
-  // [게임 방법] [게임 시작] / [내 풍등] [소원의 밤하늘] [설정]  (오른쪽 위 [X] = 마을로)
+  // [게임 방법] [게임 시작] / [내 풍등] [밤하늘] [마을로]  (오른쪽 위 톱니 = 설정)
   const inner = el('div', { class: 'tray-inner start-tray' });
   const startBtn = el('button', { class: 'btn go', on: { click: () => startMaking(false) } }, '게임 시작');
   inner.append(
@@ -525,8 +525,8 @@ function renderStart() {
       'div',
       { class: 'start-sub' },
       el('button', { class: 'btn navy sm', on: { click: () => ((S.returnTo = 'start'), go('box')) } }, '내 풍등'),
-      el('button', { class: 'btn navy sm', on: { click: () => ((S.returnTo = 'start'), go('sky')) } }, '소원의 밤하늘'),
-      el('button', { class: 'btn navy sm', on: { click: () => (sfx.tap(), openSettings()) } }, '설정'),
+      el('button', { class: 'btn navy sm', on: { click: () => ((S.returnTo = 'start'), go('sky')) } }, '밤하늘'),
+      el('button', { class: 'btn navy sm', on: { click: () => (sfx.tap(), goVillage()) } }, '마을로'),
     ),
   );
   tray.replaceChildren(inner);
@@ -926,7 +926,7 @@ function duplicateMotif(m) {
 }
 
 // 한지 번호 → 어울리는 문양 색(INK 번호): 아이보리엔 다홍, 남색엔 황금, 하늘색엔 남색 …
-const HARMONY = [0, 7, 3, 7, 0, 3, 2, 5, 1, 0, 0, 1, 5, 1, /* 운용지 12색 */ 0, 1, 0, 6, 0, 0, 7, 0, 7, 3, 7, 3];
+const HARMONY = [0, 7, 3, 7, 0, 3, 2, 5, 1, 0, 0, 1, 5, 1, /* 운용지 18색 */ 0, 1, 0, 6, 0, 0, 7, 0, 7, 3, 7, 3, 2, 3, 1, 6, 3, 0];
 
 /** 정면 가운데에 문양 찍기 (도장: 인주 → 쿵 / 종이: 팔랑 → 착) */
 function placeMotif(k, btn) {
@@ -1745,10 +1745,16 @@ function startBox() {
   sk.setItems([]);
   scene = sk;
   const top = $('#top').getBoundingClientRect().bottom + 4;
-  const grid = el('div', { class: 'box-grid', style: { top: `${top}px`, bottom: '0px' } });
+  const grid = el('div', { class: 'box-list', style: { top: `${top}px`, bottom: '0px' } });
   grid.id = 'boxgrid';
   const list = store.loadMine();
   if (!list.length) grid.append(el('div', { class: 'empty' }, '아직 만든 풍등이 없어요.', el('br'), '소원 공방에서 첫 풍등을 만들어 보세요!', el('br'), el('br'), el('button', { class: 'btn go', on: { click: () => startMaking(true) } }, '만들기')));
+  else grid.append(el('div', { class: 'box-count' }, `내 풍등 ${list.length}개`));
+  const day = (t) => {
+    const d = new Date(t);
+    return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+  };
+  // 한 줄에 하나씩: [그림] 소원 글 / 만든 날 · 상태 [›]
   let i = 0;
   const bakeNext = () => {
     if (scene !== sk || i >= list.length) return;
@@ -1758,11 +1764,18 @@ function startBox() {
     cv.width = 44;
     cv.height = 52;
     const g = cv.getContext('2d');
-    const sc = Math.min(1, 44 / spr.width, 52 / spr.height);
     g.imageSmoothingEnabled = false;
-    g.drawImage(spr, Math.round((44 - spr.width * sc) / 2), Math.round((52 - spr.height * sc) / 2), spr.width * sc, spr.height * sc);
-    const alive = r.flown && Date.now() - r.flown < LIFE_MS;
-    const item = el('button', { class: 'box-item' }, cv, el('b', {}, r.design.text.on && r.design.text.t ? r.design.text.t : '이름 없는 소원'), el('span', {}, r.flown ? (alive ? '하늘에 떠 있어요' : '내려왔어요') : '보관 중'));
+    g.drawImage(spr, Math.round((44 - spr.width) / 2), Math.round((52 - spr.height) / 2));
+    const left = r.flown ? LIFE_MS - (Date.now() - r.flown) : 0;
+    const alive = r.flown && left > 0;
+    const st = r.flown ? (alive ? `하늘에 떠 있어요 · ${Math.max(1, Math.ceil(left / 3600000))}시간 남음` : '내려왔어요') : '보관 중';
+    const item = el(
+      'button',
+      { class: `box-row ${alive ? 'alive' : ''}` },
+      el('span', { class: 'box-thumb' }, cv),
+      el('span', { class: 'box-txt' }, el('b', {}, r.design.text.on && r.design.text.t ? r.design.text.t : '이름 없는 소원'), el('span', {}, `${day(r.made)} 만듦 · ${st}`)),
+      el('span', { class: 'box-go' }, '›'),
+    );
     item.onclick = () => openBoxSheet(r);
     grid.append(item);
     requestAnimationFrame(bakeNext);

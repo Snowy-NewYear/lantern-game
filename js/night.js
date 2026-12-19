@@ -1,12 +1,15 @@
 // 겨울밤 장면: 풍등 날리기(마을 마당) / 소원의 밤하늘(함께 감상)
 
-import { npcArt } from './npc-art.js';
+import { npcArt, NPC_LANTERNS } from './npc-art.js';
 import { drawHanok, drawRidge, drawSkyBand, drawSnow, drawStars, makeFlakes, makeStars, nightTint } from './scenes.js';
 import { scenePixel } from './pixel.js';
 import { lanternSprite } from './view.js';
 import { ANIMALS } from './village.js';
 import { geometry } from './shapes.js';
 import { rng } from './palette.js';
+
+/** 밤하늘에서 모양별 크기 보정 */
+const SKY_SHAPE_SCALE = { flower: 0.78, roof: 0.84, square: 0.86 };
 
 /** 밤하늘 아래 뒷모습: 어둡게 + 머리 위쪽에 풍등 불빛이 닿은 따뜻한 테두리 */
 function backlit(img, k) {
@@ -409,7 +412,9 @@ export class SkyScene {
     const K = this.hi ? Math.max(1, Math.round(this.hi.width / this.c.width)) : 1;
     while (this.queue?.length && performance.now() - t0 < budgetMs) {
       const it = this.queue.shift();
-      const S = Math.round(it.S * it.depth * K);
+      // 연꽃등·기와등·사각등은 몸통이 넓어 커 보이므로 조금 작게
+      const shp = it.rec.art ? NPC_LANTERNS[it.rec.art]?.shape : it.rec.design?.shape;
+      const S = Math.round(it.S * it.depth * K * (SKY_SHAPE_SCALE[shp] || 1));
       // 마을 사람(NPC) 풍등은 직접 그린 그림
       // 화면 해상도 그대로 그린다 (마을 도트로 키우면 그림이 뭉개져서)
       it.spr = it.rec.art ? npcArt(it.rec.art, Math.round(S * 2.3), { pad: Math.round(S * 1.1), px: 1 }) : lanternSprite(it.rec.design, { S, px: 1, light: 1, pad: Math.round(S * 1.1) });
@@ -474,7 +479,8 @@ export class SkyScene {
         }
       }
     }
-    // 양옆에 더 있다는 표시
+    // 양옆에 더 있다는 표시 (풍등이 있을 때만 — 내 풍등 목록 화면의 배경에서는 숨긴다)
+    if (!this.items?.length) return;
     g.fillStyle = 'rgba(255,240,200,.55)';
     const ay = Math.round(H * 0.45);
     if (this.camX > 2) for (let k = 0; k < 4; k++) g.fillRect(3 + k, ay - k, 1, k * 2 + 1);

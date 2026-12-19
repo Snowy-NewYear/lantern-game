@@ -30,6 +30,12 @@ export const HANJI = [
   { id: 'w_purple', name: '진보라', hex: '#6c52c0', group: 'new', fib: true },
   { id: 'w_pink', name: '진분홍', hex: '#cf5c8b', group: 'new', fib: true },
   { id: 'w_bam', name: '밤색', hex: '#7f5d5d', group: 'new', fib: true },
+  { id: 'w_yeonlime', name: '연연두', hex: '#b8bd4c', group: 'new', fib: true },
+  { id: 'w_nam', name: '남색', hex: '#3e66a3', group: 'new', fib: true },
+  { id: 'w_mul', name: '물색', hex: '#94bad8', group: 'new', fib: true },
+  { id: 'w_yeonbora', name: '연보라', hex: '#bba7cc', group: 'new', fib: true },
+  { id: 'w_black', name: '검정', hex: '#525867', group: 'new', fib: true },
+  { id: 'w_hwangto', name: '황토', hex: '#c3b18f', group: 'new', fib: true },
 ];
 /** 한지 화면에 보이는 한지 번호 (새 12색) */
 export const PAPER_CHOICES = HANJI.map((h, i) => (h.group === 'new' ? i : -1)).filter((i) => i >= 0);
