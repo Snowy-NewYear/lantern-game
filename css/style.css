@@ -1720,12 +1720,21 @@ body {
   color: var(--brown);
 }
 
-/* 크기 단계 막대 (단계마다 점, 고른 단계는 크게) */
+/* 크기 단계 막대 (단계마다 점, 고른 단계는 크게) — 작게 [막대] 크게 가 한 줄을 꽉 채운다 */
+.size-row {
+  height: 52px;
+}
+.steps-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
 .steps {
   position: relative;
   flex: 1;
-  height: 44px;
-  margin: 0 12px;
+  height: 52px;
+  margin: 0 14px;
   touch-action: none;
   cursor: pointer;
   outline: none;
@@ -1734,7 +1743,7 @@ body {
 .steps-fill {
   position: absolute;
   left: 0;
-  top: 50%;
+  top: 20px;
   height: 6px;
   margin-top: -3px;
   border-radius: 3px;
@@ -1747,7 +1756,7 @@ body {
 }
 .step {
   position: absolute;
-  top: 50%;
+  top: 20px;
   width: var(--d);
   height: var(--d);
   margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2);
@@ -1755,15 +1764,6 @@ body {
   background: #fffaf0;
   border: 2px solid #d8c7a6;
   box-sizing: border-box;
-}
-.step span {
-  position: absolute;
-  left: 50%;
-  top: calc(100% + 3px);
-  transform: translateX(-50%);
-  font-size: 11px;
-  font-weight: 700;
-  color: #a8957a;
 }
 .step.past {
   border-color: var(--indigo-soft, #7d6fc0);
@@ -1774,14 +1774,35 @@ body {
   background: var(--indigo, #3b2f7a);
   box-shadow: 0 0 0 3px rgba(125, 111, 192, 0.28);
 }
-.step.on span {
+/* 숫자: 모두 같은 줄(막대 아래)에 */
+.step-n {
+  position: absolute;
+  top: 38px;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: #a8957a;
+}
+.step-n.on {
   color: var(--indigo, #3b2f7a);
 }
 .steps-ico {
   font-size: 12px;
+  font-weight: 600;
   color: var(--brown, #6b4a3a);
   white-space: nowrap;
+  margin-top: -12px; /* 막대 선과 같은 높이 */
 }
-.steps-ico.small {
-  font-size: 10px;
+/* 아이콘 버튼 줄: 칸을 고르게 나눠 꽉 채움 */
+.ico-row {
+  display: flex;
+  gap: 4px;
+}
+.ico-row .mini.ico {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  font-size: 18px;
+  line-height: 1;
 }

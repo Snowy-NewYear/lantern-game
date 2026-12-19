@@ -762,7 +762,7 @@ function trayDecor() {
     inner.append(el('div', { class: 'row', style: { height: '32px' } }, el('span', { class: 'label' }, `${MOTIFS[m.k].name}${own ? ' · 마을 그림 그대로' : ''}`), el('span', { class: 'grow' }), own ? null : inks));
   }
   // 2줄: (평소) 문양 도장들 | (고른 문양) 크기 단계 막대 — 이미 고른 뒤엔 다른 도장을 보이지 않는다
-  if (m) inner.append(el('div', { class: 'row size-row', style: { height: '68px' } }, sizeSteps(m, isBand(m.k))));
+  if (m) inner.append(el('div', { class: 'row size-row' }, sizeSteps(m, isBand(m.k))));
   const list = el('div', { class: 'stamps', style: { height: '68px', display: m ? 'none' : '' } });
   const cat = CATEGORIES.find((c) => c.id === S.cat);
   for (const k of cat.items) {
@@ -781,16 +781,21 @@ function trayDecor() {
       trayDecor();
     };
     const band = isBand(m.k);
+    // 아이콘 버튼 한 줄 (칸을 고르게 나눠 꽉 채운다). 띠는 돌리기·뒤집기가 없다
+    const ib = (ico, label, fn, on = false) => el('button', { class: `mini ico ${on ? 'on' : ''}`, 'aria-label': label, title: label, on: { click: fn } }, ico);
+    const del = () => (commit((d) => (d.motifs = d.motifs.filter((x) => x.id !== m.id))), (S.sel = null), sfx.paper(), trayDecor());
     inner.append(
       el(
         'div',
-        { class: 'row', style: { gap: '4px' } },
-        band ? null : el('button', { class: 'mini', 'aria-label': '왼쪽으로 돌리기', on: { click: edit((x) => (x.r = (x.r - 15 + 360) % 360)) } }, '⟲'),
-        band ? null : el('button', { class: 'mini', 'aria-label': '오른쪽으로 돌리기', on: { click: edit((x) => (x.r = (x.r + 15) % 360)) } }, '⟳'),
-        el('button', { class: 'mini', on: { click: () => duplicateMotif(m) } }, '복제'),
-        el('button', { class: 'mini', on: { click: () => (commit((d) => (d.motifs = d.motifs.filter((x) => x.id !== m.id))), (S.sel = null), sfx.paper(), trayDecor()) } }, '삭제'),
-        el('button', { class: 'mini', 'aria-label': '실행 취소', on: { click: undo } }, '↶'),
-        el('button', { class: 'mini on', on: { click: () => ((S.sel = null), sfx.tap(), trayDecor()) } }, '완료'),
+        { class: 'row ico-row' },
+        band ? null : ib('↕️', '상하 반전', edit((x) => ((x.f = x.f ? 0 : 1), (x.r = (x.r + 180) % 360)))),
+        band ? null : ib('↔️', '좌우 반전', edit((x) => (x.f = x.f ? 0 : 1))),
+        band ? null : ib('🔄', '왼쪽으로 90도 돌리기', edit((x) => (x.r = (x.r + 270) % 360))),
+        band ? null : ib('🔃', '오른쪽으로 90도 돌리기', edit((x) => (x.r = (x.r + 90) % 360))),
+        ib('📋', '복사', () => duplicateMotif(m)),
+        ib('🗑️', '삭제', del),
+        ib('↩️', '되돌리기', undo),
+        ib('✅', '완료', () => ((S.sel = null), sfx.tap(), trayDecor()), true),
       ),
     );
   } else {
@@ -824,11 +829,16 @@ function sizeSteps(m, band) {
   const fill = el('i', { class: 'steps-fill' });
   bar.append(el('i', { class: 'steps-track' }), fill);
   const dots = [];
+  const nums = [];
   for (let z = 1; z <= max; z++) {
-    const d = el('b', { class: 'step', style: { left: `${((z - 1) / (max - 1)) * 100}%` } }, el('span', {}, String(z)));
+    const left = `${((z - 1) / (max - 1)) * 100}%`;
+    const d = el('b', { class: 'step', style: { left } });
     d.style.setProperty('--d', `${10 + z * 3}px`); // 단계가 클수록 점도 크게
     dots.push(d);
-    bar.append(d);
+    // 숫자는 점 크기와 상관없이 한 줄(아래)에 맞춘다
+    const n = el('span', { class: 'step-n', style: { left } }, String(z));
+    nums.push(n);
+    bar.append(d, n);
   }
   function paint() {
     bar.setAttribute('aria-valuenow', String(m.z));
@@ -836,6 +846,7 @@ function sizeSteps(m, band) {
     dots.forEach((d, i) => {
       d.classList.toggle('on', i + 1 === m.z);
       d.classList.toggle('past', i + 1 < m.z);
+      nums[i].classList.toggle('on', i + 1 === m.z);
     });
   }
   const pick = (e) => {
@@ -853,7 +864,7 @@ function sizeSteps(m, band) {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') (snapshot(), set(m.z - 1));
   });
   paint();
-  return el('div', { class: 'row grow', style: { gap: '10px' } }, el('span', { class: 'label' }, '크기'), el('span', { class: 'steps-ico small' }, '작게'), bar, el('span', { class: 'steps-ico' }, '크게'));
+  return el('div', { class: 'steps-wrap' }, el('span', { class: 'steps-ico' }, '작게'), bar, el('span', { class: 'steps-ico' }, '크게'));
 }
 
 function duplicateMotif(m) {

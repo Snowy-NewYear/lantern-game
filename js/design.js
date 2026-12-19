@@ -61,7 +61,8 @@ export function sanitizeDesign(raw) {
         x: old ? clamp(0.5 + (((num(m.x) + 0.25) % 1) - 0.5) * 0.9, 0.1, 0.9) : clamp(num(m.x, 0.5), 0, 1),
         y: clamp(num(m.y, 0.5), 0, 1),
         z: clamp(z, 1, zMax),
-        r: Math.round(num(m.r)) % 360,
+        r: ((Math.round(num(m.r)) % 360) + 360) % 360,
+        f: m.f ? 1 : 0, // 좌우 뒤집기
         c: Number.isInteger(m.c) && m.c >= 0 && m.c < INK.length ? m.c : 0,
       };
     });

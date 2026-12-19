@@ -344,7 +344,7 @@ export class Skin {
       }
     } else {
       const sp = isPix(m.k)
-        ? pixSprite(m.k, pixMain(m.k, m.c), m.r, pixScale(m.k, zi) * (res / TEX_S))
+        ? pixSprite(m.k, pixMain(m.k, m.c), m.r, pixScale(m.k, zi) * (res / TEX_S), m.f)
         : motifSprite(m.k, rgb, m.r, Math.max(4, Math.round(STAMP_PX[Math.min(3, zi)] * (res / TEX_S))));
       const rx = Math.ceil(sp.w * z) + 4;
       const ry = Math.ceil(sp.h * z) + 4;

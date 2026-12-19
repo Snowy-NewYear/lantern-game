@@ -126,8 +126,8 @@ const pixCache = new Map();
  * 동화 그림 한 장 (도트 그대로). scale 1 = 원래 크기, 2 = 두 배, 1보다 작으면 칸을 모아 많은 색으로 줄인다.
  * 반환 { w, h, rgba, cx, cy, painted:true }
  */
-export function pixSprite(k, main, rot = 0, scale = 1) {
-  const key = `${k}|${main.map(Math.round).join(',')}|${rot}|${scale.toFixed(3)}`;
+export function pixSprite(k, main, rot = 0, scale = 1, flip = 0) {
+  const key = `${k}|${main.map(Math.round).join(',')}|${rot}|${scale.toFixed(3)}|${flip ? 1 : 0}`;
   if (pixCache.has(key)) return pixCache.get(key);
   const art = CUTE[k];
   const rows = art.rows;
@@ -153,7 +153,8 @@ export function pixSprite(k, main, rot = 0, scale = 1) {
       // 결과 칸 가운데 → 돌리기 전 자리 → 원래 그림 칸
       const px = x + 0.5 - ow / 2;
       const py = y + 0.5 - oh / 2;
-      const ux = (px * ca + py * sa + dw / 2) / scale;
+      let ux = (px * ca + py * sa + dw / 2) / scale;
+      if (flip) ux = w - ux; // 좌우 뒤집기 (돌리기 전 그림 기준)
       const uy = (-px * sa + py * ca + dh / 2) / scale;
       let c = null;
       if (scale >= 1) {
