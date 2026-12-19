@@ -4,8 +4,12 @@
 import { geometry, maxTexSize, TEX_S } from './shapes.js';
 import { LanternRenderer } from './render.js';
 import { Skin, TEXT_TS, textCanvas, textLayer } from './skin.js';
+// 기기 화소 밀도만큼 더 촘촘하게 (쪽지 글씨가 폰에서도 또렷하게, 최대 3배)
+const DPR = typeof window === 'undefined' ? 1 : Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
+const RS = TEXT_TS * DPR;
 import { scenePixel } from './pixel.js';
 import { trimPad } from './trim.js';
+import { tagExtra, tagTextCanvas, tagFont } from './tag.js';
 
 export class LanternView {
   constructor(canvas) {
@@ -35,7 +39,7 @@ export class LanternView {
   place(rect, P) {
     this.P = P;
     const mt0 = maxTexSize();
-    const tp = trimPad(TEX_S);
+    const tp = trimPad(TEX_S, !!this.showTag); // 쪽지를 다는 화면이면 그만큼 자리를 더 잡는다
     const mt = { w: mt0.w + tp.x * 2, h: mt0.h + tp.t + tp.b };
     // 마을 픽셀과 같은 크기가 기본 (풍등 한 칸 = 마을 한 칸), 자리가 모자라면 줄인다
     const px = Math.max(1, Math.min(P, (rect.h - 6) / (mt.h + 14), (rect.w - 8) / (mt.w + 8)));
@@ -48,11 +52,11 @@ export class LanternView {
     if (W !== this.W || H !== this.H) {
       this.W = W;
       this.H = H;
-      this.canvas.width = W * TEXT_TS;
-      this.canvas.height = H * TEXT_TS;
+      this.canvas.width = W * RS;
+      this.canvas.height = H * RS;
     }
     this.cx = W / 2;
-    this.cy = H - 8; // 바닥(작업대) 자리
+    this.cy = H - 8 - (this.showTag ? tagExtra(TEX_S) + 4 : 0); // 바닥(작업대) 자리 — 쪽지를 달면 그만큼 위로
     this.dirty = true;
   }
 
@@ -83,15 +87,23 @@ export class LanternView {
 
   draw(t) {
     if (!this.design) return;
+    if (this.hidden) {
+      // 준비·소원 적기 화면: 아직 풍등이 없다
+      this.g2.setTransform(1, 0, 0, 1, 0, 0);
+      this.g2.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      this.dirty = false;
+      return;
+    }
     const g = geometry(this.design.shape);
     this.ox = Math.round(this.cx - g.W / 2);
     this.oy = Math.round(this.cy - g.baseTy - this.lift * this.H * 0.12);
     this.skin.build(this.design);
-    const img = this.r.render({ shape: this.design.shape, skin: this.skin, mode: this.mode, light: this.light, time: t, reveal: this.reveal });
+    const tagOn = !!this.showTag && this.mode !== 'frame' && isTagged(this.design);
+    const img = this.r.render({ shape: this.design.shape, skin: this.skin, mode: this.mode, light: this.light, time: t, reveal: this.reveal, tag: tagOn });
     const c = this.g2;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    c.setTransform(TEXT_TS, 0, 0, TEXT_TS, 0, 0);
+    c.setTransform(RS, 0, 0, RS, 0, 0);
     c.imageSmoothingEnabled = false;
     if (this.light > 0.02) this.drawGlow(c, t, g);
     // 그림자 (바닥)
@@ -121,14 +133,27 @@ export class LanternView {
         }
     }
     c.drawImage(this.tmp, this.ox - pd.x, this.oy - pd.t);
+    // 소원 쪽지 글씨 (따로 촘촘하게)
+    if (tagOn && img.tagRect) {
+      const r = img.tagRect;
+      const key = `${this.design.text.t}|${r.w}|${r.h}|${tagFont.ver}`;
+      if (this.tagCv?.key !== key) this.tagCv = { key, c: tagTextCanvas(this.design.text.t, r.w * RS * 2, r.h * RS * 2) };
+      if (this.tagCv.c) {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.imageSmoothingEnabled = true;
+        c.drawImage(this.tagCv.c, Math.round((this.ox - pd.x + r.x) * RS), Math.round((this.oy - pd.t + r.y) * RS), this.tagCv.c.width / 2, this.tagCv.c.height / 2);
+        c.imageSmoothingEnabled = false;
+        c.setTransform(RS, 0, 0, RS, 0, 0);
+      }
+    }
     // 소원 글자 (따로 촘촘하게)
     const L = this.design.text.on && this.design.text.t ? this.skin.textLayer : null;
     if (L) {
       const lk = this.light > 0.3 ? 1 : 0;
       if (this.textCv?.L !== L || this.textCv.lk !== lk) this.textCv = { L, lk, c: textCanvas(L, this.light) };
       c.setTransform(1, 0, 0, 1, 0, 0);
-      c.drawImage(this.textCv.c, Math.round((this.ox + L.x) * TEXT_TS), Math.round((this.oy + L.y) * TEXT_TS));
-      c.setTransform(TEXT_TS, 0, 0, TEXT_TS, 0, 0);
+      c.drawImage(this.textCv.c, Math.round((this.ox + L.x) * RS), Math.round((this.oy + L.y) * RS), this.textCv.c.width * DPR, this.textCv.c.height * DPR);
+      c.setTransform(RS, 0, 0, RS, 0, 0);
     }
     // 고른 문양: 연한 회색 네모 테두리
     const sm = this.selIdx >= 0 ? this.design.motifs[this.selIdx] : null;
@@ -210,12 +235,14 @@ export class LanternView {
  */
 const spriteR = new LanternRenderer();
 const spriteSkin = new Skin();
-export function lanternSprite(design, { S = 16, px = 1, light = 1, mode = 'paper', time = 0.3, pad = 0, glow = true, res: fixedRes = 0 } = {}) {
+export function lanternSprite(design, { S = 16, px = 1, light = 1, mode = 'paper', time = 0.3, pad = 0, glow = true, res: fixedRes = 0, tag = 'auto' } = {}) {
+  // 소원 쪽지: 쪽지에 쓴 소원이 있으면 밑에 단다 (tag:false 면 안 단다)
+  const hasTag = mode !== 'frame' && (tag === 'auto' ? isTagged(design) : !!tag);
   px = Math.max(1, Math.round(px));
   const res = fixedRes || Math.max(6, Math.round(S / px));
   const g = geometry(design.shape, res);
   spriteSkin.build(design, res);
-  const img = spriteR.render({ shape: design.shape, res, skin: spriteSkin, mode, light, time, tassel: design.tassel });
+  const img = spriteR.render({ shape: design.shape, res, skin: spriteSkin, mode, light, time, tassel: design.tassel, tag: hasTag });
   const pd = img.pad;
   const small = document.createElement('canvas');
   small.width = img.width;
@@ -231,7 +258,8 @@ export function lanternSprite(design, { S = 16, px = 1, light = 1, mode = 'paper
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(small, pad, pad, img.width * px, img.height * px);
   // 소원 글자: 결과 해상도 그대로
-  if (mode !== 'frame' && design.text.on && design.text.t && res * px >= 20) {
+  if (hasTag && img.tagRect) drawTagText(ctx, design.text.t, img.tagRect, pad, pad, px);
+  if (mode !== 'frame' && design.text.mode !== 'tag' && design.text.on && design.text.t && res * px >= 20) {
     const ts = Math.max(2, px);
     const L = textLayer(design.text, g, res, ts);
     if (L) {
@@ -243,4 +271,17 @@ export function lanternSprite(design, { S = 16, px = 1, light = 1, mode = 'paper
   }
   c.anchorY = baseY;
   return c;
+}
+
+export const isTagged = (d) => d?.text?.mode === 'tag' && !!d.text.t?.trim();
+
+/** 쪽지 글씨를 쪽지 칸(rect, 텍셀)에 촘촘하게 얹는다 */
+function drawTagText(ctx, text, r, ox, oy, px) {
+  const k = 2; // 두 배로 그려 부드럽게 줄인다
+  const tc = tagTextCanvas(text, r.w * px * k, r.h * px * k);
+  if (!tc) return;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(tc, Math.round(ox + (r.x - 0) * px), Math.round(oy + r.y * px), tc.width / k, tc.height / k);
+  ctx.restore();
 }

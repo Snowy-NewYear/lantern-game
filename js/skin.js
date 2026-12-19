@@ -280,12 +280,12 @@ export class Skin {
 
     // ── 글자 레이어
     const t = design.text;
-    const tk = `${t.on ? t.t : ''}|${t.c}|${t.size}|${t.x.toFixed(4)}|${t.y.toFixed(4)}|${t.dir}|${design.shape}|${res}`;
+    const tk = `${t.on ? t.t : ''}|${t.mode}|${t.c}|${t.size}|${t.x.toFixed(4)}|${t.y.toFixed(4)}|${t.dir}|${design.shape}|${res}`;
     if (tk !== this.textKey) {
       this.textKey = tk;
       this.textBounds = null;
       this.textLayer = null;
-      if (t.on && t.t.trim()) this.textLayer = textLayer(t, g, res, TEXT_TS);
+      if (t.on && t.t.trim() && t.mode !== 'tag') this.textLayer = textLayer(t, g, res, TEXT_TS); // 쪽지에 쓴 소원은 정면에 안 쓴다
       if (this.textLayer) this.textBounds = this.textLayer.bounds;
     }
 

@@ -22,7 +22,7 @@ export class LanternRenderer {
     const res = o.res || TEX_S;
     const g = geometry(o.shape, res);
     const { W, H } = g;
-    const pad = o.trim === false ? { x: 0, t: 0, b: 0 } : trimPad(res);
+    const pad = o.trim === false ? { x: 0, t: 0, b: 0 } : trimPad(res, !!o.tag);
     const W2 = W + pad.x * 2;
     const H2 = H + pad.t + pad.b;
     if (!this.img || this.img.width !== W2 || this.img.height !== H2) this.img = new ImageData(W2, H2);
@@ -153,7 +153,8 @@ export class LanternRenderer {
           }
           a = 255;
         }
-        const rk = rib[i];
+        // 스티커(ink 2)는 뼈대보다 위에 붙어 있다 → 그 자리엔 뼈대를 그리지 않는다
+        const rk = has && ink && ink[i] === 2 ? 0 : rib[i];
         if (rk === 1 || rk === 2) {
           // 대나무 골조 (왼쪽 위가 밝다)
           let c = BAMBOO.base;
@@ -230,7 +231,12 @@ export class LanternRenderer {
         }
     }
 
-    if (pad.x || pad.t || pad.b) drawTrim(out, W2, H2, g, { res, light, tassel: tas, ox: pad.x, oy: pad.t });
+    this.img.tagRect = null;
+    if (pad.x || pad.t || pad.b) {
+      const to = { res, light, tassel: tas, ox: pad.x, oy: pad.t, tag: !!o.tag };
+      drawTrim(out, W2, H2, g, to);
+      this.img.tagRect = to.tagRect || null;
+    }
 
     // ── 바깥 테두리선
     if (o.outline !== false) {

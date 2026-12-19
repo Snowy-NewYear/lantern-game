@@ -2,6 +2,13 @@
 @font-face { font-family: 'Title'; font-weight: 100 900; font-display: swap; src: url('../assets/fonts/BMEuljiro.woff2') format('woff2'); }
 @font-face { font-family: 'Body'; font-weight: 100 500; font-display: swap; src: url('../assets/fonts/Pretendard-Medium.subset.woff2') format('woff2'); }
 @font-face { font-family: 'Body'; font-weight: 600 900; font-display: swap; src: url('../assets/fonts/Pretendard-Bold.subset.woff2') format('woff2'); }
+/* 소원 쪽지 손글씨: 학교안심 꼬꼬마 (교육부·KERIS, SIL OFL 1.1) */
+@font-face {
+  font-family: 'Kkokkoma';
+  font-weight: 400;
+  font-display: swap;
+  src: url('https://cdn.jsdelivr.net/npm/@kfonts/hakgyoansim-kkokkoma-otf/HakgyoansimKkokkomaOTFR.woff2') format('woff2'), url('https://cdn.jsdelivr.net/npm/@kfonts/hakgyoansim-kkokkoma-otf/HakgyoansimKkokkomaOTFR.woff') format('woff');
+}
 @font-face {
   font-family: 'SnowText';
   font-weight: 500;
@@ -83,6 +90,7 @@ button:disabled {
   overflow: hidden;
 }
 
+#sky,
 #bg,
 #hi,
 #lantern {
@@ -90,6 +98,7 @@ button:disabled {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
+#sky,
 #bg,
 #hi {
   left: 0;
@@ -1013,8 +1022,8 @@ textarea.write {
 
 /* 불 붙이기: 불꽃 그림 버튼 */
 .fire-btn {
-  width: 84px;
-  height: 84px;
+  width: 68px;
+  height: 68px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -1927,4 +1936,400 @@ body {
   flex: none;
   font-size: 24px;
   color: var(--brown-soft, #8a6a52);
+}
+
+/* 준비 화면: 2026년을 돌아보는 질문 */
+.reflect-card {
+  position: absolute;
+  left: 50%;
+  z-index: 8;
+  width: min(86vw, 360px);
+  transform: translateX(-50%);
+  padding: 16px 18px 14px;
+  text-align: center;
+  color: #fff8ea;
+  background: rgba(58, 40, 72, 0.82);
+  border: 2px solid rgba(255, 214, 160, 0.55);
+  border-radius: 16px;
+  box-shadow: 0 6px 0 rgba(30, 18, 40, 0.35);
+  animation: rcIn 1.1s ease-out both;
+  pointer-events: none;
+}
+@keyframes rcIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+.rc-kicker {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffd8a0;
+  letter-spacing: 0.04em;
+}
+.rc-q {
+  margin: 8px 0 8px;
+  font-family: var(--font-title);
+  font-size: 20px;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+.rc-hint {
+  font-size: 11.5px;
+  opacity: 0.75;
+}
+/* 소원 화면 맨 위: 2027 질문 */
+.q27 {
+  margin: 2px 0 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff3d6;
+  border: 2px dashed #e6c58a;
+  text-align: center;
+}
+.q27 span {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #b07a3a;
+  margin-bottom: 4px;
+}
+.q27 b {
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 17px;
+  line-height: 1.4;
+  color: var(--brown);
+  word-break: keep-all;
+}
+/* 소원 화면 쪽지 미리보기 */
+.tagprev {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.tagprev canvas {
+  image-rendering: pixelated;
+  max-height: 100%;
+  filter: drop-shadow(0 4px 0 rgba(60, 36, 20, 0.25));
+}
+@keyframes tagSway {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+.btn:disabled {
+  opacity: 0.5;
+}
+
+#app[data-screen='prep'] #steps {
+  display: none;
+}
+
+/* ───────── 버튼: 빨간 현판 (설날 떡국 만들기 제목판 색) ─────────
+   주 버튼 = 진한 빨강 바탕 + 진한 테두리 + 안쪽 얇은 선 + 크림 글씨
+   보조 버튼 = 크림 바탕 + 빨강 테두리·글씨 */
+:root {
+  --plq: #a8402f;
+  --plq-edge: #7b2c24;
+  --plq-line: #cf6c52;
+  --plq-shadow: #5c1f19;
+  --plq-text: #fde6b6;
+  --plq-cream: #fff3dc;
+  --plq-ink: #8a3226;
+}
+.btn,
+.mini {
+  color: var(--plq-ink);
+  background: var(--plq-cream);
+  border: 2px solid var(--plq-edge);
+  box-shadow: inset 0 0 0 2px var(--plq-cream), inset 0 0 0 3px #e8b9a0, 0 3px 0 var(--plq-shadow);
+}
+.btn:active:not(:disabled),
+.mini:active:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--plq-cream), inset 0 0 0 3px #e8b9a0, 0 1px 0 var(--plq-shadow);
+}
+.btn.go,
+.btn.navy,
+.mini.on,
+.ico-row .btn.ed.go {
+  color: var(--plq-text);
+  background: var(--plq);
+  border-color: var(--plq-edge);
+  box-shadow: inset 0 0 0 2px var(--plq), inset 0 0 0 3px var(--plq-line), 0 3px 0 var(--plq-shadow);
+}
+.btn.go:active:not(:disabled),
+.btn.navy:active:not(:disabled),
+.mini.on:active:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--plq), inset 0 0 0 3px var(--plq-line), 0 1px 0 var(--plq-shadow);
+}
+.ico-row .btn.ed {
+  color: var(--plq-ink);
+}
+.stamps-arrow {
+  color: var(--plq-ink);
+  background: var(--plq-cream);
+  border-color: var(--plq-edge);
+  box-shadow: 0 2px 0 var(--plq-shadow);
+}
+
+/* 시작 화면 제목판: 맨 위 줄 왼쪽 (설정 버튼과 같은 줄) */
+.start-card.in-bar {
+  top: calc(6px + var(--safe-t));
+  left: 10px;
+  width: auto;
+  transform: none;
+  z-index: 9;
+}
+.start-card.in-bar .plaque {
+  align-self: flex-start;
+  padding: 4px 14px 5px;
+  border-radius: 10px;
+  box-shadow: 0 3px 0 #221a48;
+  text-align: left;
+}
+.start-card.in-bar .plaque b {
+  display: block;
+  font-size: 19px;
+  line-height: 1.1;
+}
+.start-card.in-bar .plaque span {
+  display: block;
+  font-size: 10.5px;
+  line-height: 1.2;
+  margin-top: 1px;
+}
+
+/* ───────── 위 줄: 빨간 현판색, 제목은 왼쪽 정렬, [<] 없음 ───────── */
+#top {
+  background: var(--plq);
+  border-bottom: 2px solid var(--plq-edge);
+  box-shadow: inset 0 -4px 0 var(--plq), inset 0 -5px 0 var(--plq-line), 0 3px 0 rgba(70, 20, 16, 0.45);
+}
+#back {
+  display: none;
+}
+.ttl {
+  align-items: flex-start;
+  text-align: left;
+  padding-left: 4px;
+  color: var(--plq-text);
+  text-shadow: 0 2px 0 rgba(70, 20, 16, 0.55);
+}
+#app[data-screen='start'] .ttl {
+  visibility: visible;
+}
+/* 설정 버튼: 다른 버튼과 같은 크림 바탕 + 빨간 테두리, 선 아이콘 */
+#gear.icon-btn {
+  color: var(--plq-ink);
+  background: var(--plq-cream);
+  border: 2px solid var(--plq-edge);
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 2px var(--plq-cream), inset 0 0 0 3px #e8b9a0, 0 3px 0 var(--plq-shadow);
+}
+#gear.icon-btn:active {
+  box-shadow: inset 0 0 0 2px var(--plq-cream), inset 0 0 0 3px #e8b9a0, 0 1px 0 var(--plq-shadow);
+}
+/* 날리기: 불 붙이기 전 [이전] (왼쪽 아래) */
+.fly-ui {
+  position: absolute;
+}
+.fly-back {
+  position: absolute;
+  left: 12px;
+  bottom: calc(22px + var(--safe-b));
+}
+
+/* 준비: 가운데 한마디 */
+.prep-msg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 8;
+  text-align: center;
+  font-family: var(--font-title);
+  font-size: 24px;
+  color: #fff6e2;
+  text-shadow: 0 2px 0 rgba(60, 24, 40, 0.7), 0 0 14px rgba(255, 170, 110, 0.6);
+  letter-spacing: 0.04em;
+  animation: msgIn 1.4s ease-out both, msgFloat 3.2s ease-in-out 1.4s infinite;
+  pointer-events: none;
+}
+.prep-msg.out {
+  opacity: 0;
+}
+@keyframes msgIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* 나타난 뒤엔 둥실둥실 (글자 크기·간격은 그대로) */
+@keyframes msgFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.reflect-card {
+  transition: opacity 0.6s;
+}
+.reflect-card.out {
+  animation: rcOut 0.7s ease-in both;
+}
+@keyframes rcOut {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+}
+.letter.notab .lbody {
+  padding-top: 16px;
+}
+
+/* 준비 연출 가운데 말: 사라질 때도 천천히 */
+.prep-msg.out {
+  animation: msgOut 0.8s ease-in both;
+}
+@keyframes msgOut {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+/* 질문도 같은 효과로 (긴 문장은 줄바꿈) */
+.prep-msg.q {
+  left: 22px;
+  right: 22px;
+  font-size: 21px;
+  line-height: 1.45;
+  word-break: keep-all;
+  animation: msgIn 1.8s ease-out both, msgFloat 3.2s ease-in-out 1.8s infinite;
+}
+.prep-msg .pm-kicker {
+  display: block;
+  margin-bottom: 8px;
+  font-family: var(--font-body, inherit);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #ffd9a8;
+}
+
+/* 단계 표시줄: 빨간 현판 */
+#steps {
+  background: var(--plq);
+  border: 2px solid var(--plq-edge);
+  box-shadow: inset 0 0 0 1px var(--plq-line), 0 2px 0 var(--plq-shadow);
+}
+#steps button {
+  color: #f1c3a8;
+}
+#steps button.done {
+  color: var(--plq-text);
+}
+#steps button.on {
+  color: var(--plq-ink);
+  background: var(--plq-cream);
+  box-shadow: 0 2px 0 var(--plq-shadow);
+}
+
+/* 소원 적기: 2026 질문(돌아보기) + 2027 질문(소원) 함께 */
+.q27.both {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+}
+.q27.both .qline {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+.q27.both .qline span {
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff3dc;
+  background: #b99a7a;
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+.q27.both .qline.now span {
+  background: var(--plq);
+}
+.q27.both .qline i {
+  font-style: normal;
+  font-size: 13px;
+  color: #8a7560;
+  line-height: 1.4;
+}
+.q27.both .qline b {
+  font-size: 15px;
+  line-height: 1.4;
+}
+/* 질문도 사라질 땐 천천히 (둥실 효과보다 우선) */
+.prep-msg.q.out {
+  animation: msgOut 0.9s ease-in both;
+}
+
+/* 시작 화면: 버튼 네 개를 화면 가운데에 세로로 */
+#app[data-screen='start'] .tray {
+  top: 50%;
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  width: min(68%, 260px);
+  transform: translate(-50%, -50%);
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.start-menu {
+  display: grid;
+  gap: 12px;
+}
+.start-menu .btn {
+  min-height: 54px;
+  font-size: 19px;
+}
+/* 준비 연출 건너뛰기 */
+.btn.skip {
+  letter-spacing: 0.08em;
+}
+
+/* 위쪽 제목줄: 큰 제목만 (아래 설명은 숨김) */
+#guide {
+  display: none;
 }

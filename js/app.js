@@ -8,7 +8,10 @@ import { HANJI, INK, PAPER_CHOICES, hexToRgb, patternAt } from './palette.js';
 import { CATEGORIES, MOTIFS, isBand, isPix, isSprite, aspect, pixMain, thumb } from './motifs.js';
 import { LIMITS, changeShape, hasAnyPaper, newDesign, sanitizeDesign, uid } from './design.js';
 import { LanternView, lanternSprite } from './view.js';
-import { drawDesk, drawWindowSnow, drawWorkshop, makeFlakes, drawSkyBand, makeStars, drawStars, drawSnow } from './scenes.js';
+import { onHorizon, drawDesk, drawPrep, drawPrepChar, drawPrepDoors, drawPrepLights, drawPrepRack, drawWindowSnow, drawWorkshop, makeFlakes, drawSkyBand, makeStars, drawStars, drawSnow, outsideView, prepSky, PREP_T } from './scenes.js';
+import { tagFont } from './tag.js';
+import { pickReflect, validReflect, phrasesFor } from './reflect.js';
+import { drawTagBody, tagTextCanvas } from './tag.js';
 import { FlyScene, SkyScene } from './night.js';
 import * as store from './store.js';
 import { sfx, wind, setSound, startMusic, soundOn } from './audio.js';
@@ -35,36 +38,32 @@ const el = (tag, attrs = {}, ...kids) => {
 const app = $('#app');
 const bgC = $('#bg');
 const bg = bgC.getContext('2d');
+// 창밖 풍경만 따로 고해상도로 (방 그림 뒤, 창 구멍으로 보인다)
+const skyC = $('#sky');
+const skyG = skyC.getContext('2d');
+let skyKey = '';
+let hzReady = 0;
+onHorizon(() => (hzReady = 1));
 const hiC = $('#hi');
 const tray = $('#tray');
 const panel = $('#panel');
 const view = new LanternView($('#lantern'));
 
-const STEPS = ['shape', 'paper', 'decor', 'wish', 'done'];
+// 순서: (준비 연출) → 소원 적기 → 모양 → 한지 → 꾸미기 → 완성 → 날리기
+const STEPS = ['wish', 'shape', 'paper', 'decor', 'done'];
 const INFO = {
   start: { title: '소원 공방', guide: '새해 소원을 하늘로' },
+  prep: { title: '풍등 만들 준비', guide: '올해의 마지막 해가 져요' },
   shape: { title: '모양 고르기', guide: '원하는 풍등을 골라요', chip: '모양' },
   paper: { title: '한지 붙이기', guide: '풍등에 색을 입혀요', chip: '한지' },
   decor: { title: '풍등 꾸미기', guide: '나만의 문양을 더해요', chip: '꾸미기' },
-  wish: { title: '소원 적기', guide: '새해 소원을 담아요', chip: '소원' },
+  wish: { title: '소원 적기', guide: '2027년의 소원을 쪽지에 적어요', chip: '소원' },
   done: { title: '풍등 완성!', guide: '소원을 하늘로', chip: '완성' },
   fly: { title: '풍등 날리기', guide: '불꽃을 꾹 눌러요' },
   sky: { title: '소원의 밤하늘', guide: '내 소원이 빛나는 곳' },
   box: { title: '내 풍등', guide: '내가 만든 풍등을 다시 봐요' },
   npcadmin: { title: '마을 사람 풍등', guide: '관리자 · 고치면 모두에게 보여요' },
 };
-const PHRASES = [
-  ['새해', '올해는 더 많이 웃자'],
-  ['새해', '바라는 모든 일이 이루어지길'],
-  ['가족', '우리 가족 모두 건강하자'],
-  ['가족', '오래오래 함께 행복하자'],
-  ['응원', '잘될 거야, 분명히'],
-  ['응원', '올해는 꼭 꿈을 이루자'],
-  ['감성', '작은 소원이 하늘에 닿기를'],
-  ['감성', '우리의 내일은 더 빛나기를'],
-  ['재미', '로또 1등 기원'],
-  ['재미', '올해는 돈벼락 맞게 해주세요'],
-];
 const FLY_LINES = ['소원이 이루어지기를', '당신의 새해를 응원해요', '모든 소원이 하늘에 닿기를'];
 
 // ───────────────────────── 시작 화면의 견본 풍등 (완성된 모습) ─────────────────────────
@@ -84,16 +83,32 @@ const DEMO = (() => {
     { id: 'd5', k: 'z_rabbit', x: 0.3, y: 0.82, z: 3, r: 0, c: MOTIFS.z_rabbit.ink },
     { id: 'd6', k: 'plum', x: 0.72, y: 0.82, z: 3, r: 0, c: MOTIFS.plum.ink },
   ];
-  d.text = { t: '우리 가족 모두 행복하게 해주세요', on: true, c: 4, size: 1, x: 0.5, y: mid, dir: 'h' };
+  d.text = { t: '우리 가족 모두 행복하게', on: true, c: 4, size: 1, x: 0.5, y: mid, dir: 'h', mode: 'tag' };
   return sanitizeDesign({ ...d, v: 2 });
 })();
 
 // ───────────────────────── 상태 ─────────────────────────
 
+const REFLECT_KEY = 'sv_lamp_reflect';
+function loadReflect() {
+  try {
+    const x = JSON.parse(localStorage.getItem(REFLECT_KEY) || 'null');
+    return validReflect(x) ? x : null;
+  } catch {
+    return null;
+  }
+}
+function saveReflect(x) {
+  try {
+    localStorage.setItem(REFLECT_KEY, JSON.stringify(x));
+  } catch {}
+}
+
 const S = {
   screen: 'start',
   design: newDesign(),
-  visited: new Set(['shape']),
+  visited: new Set(['wish']),
+  reflect: loadReflect(), // 이번 풍등의 2026·2027 질문
   editing: null, // 보관함에서 다시 꾸미는 풍등 id
   made: Date.now(),
   paperColor: PAPER_CHOICES[2],
@@ -125,7 +140,7 @@ function saveNow() {
   if (!STEPS.includes(S.screen) && !S.draftLive) return;
   store.saveDraft({
     design: S.design,
-    step: STEPS.includes(S.screen) ? S.screen : S.draftStep || 'shape',
+    step: STEPS.includes(S.screen) ? S.screen : S.draftStep || 'wish',
     visited: [...S.visited],
     editing: S.editing,
     made: S.made,
@@ -185,6 +200,10 @@ function layout() {
   hiC.width = bgC.width * P * dpr;
   hiC.height = bgC.height * P * dpr;
   Object.assign(hiC.style, { width: `${bgC.width * P}px`, height: `${bgC.height * P}px` });
+  skyC.width = bgC.width * P * dpr;
+  skyC.height = bgC.height * P * dpr;
+  Object.assign(skyC.style, { width: `${bgC.width * P}px`, height: `${bgC.height * P}px` });
+  skyKey = '';
   placeStage();
   bgStatic = null;
   if (scene) scene.resize?.();
@@ -192,15 +211,12 @@ function layout() {
 
 /** 풍등이 놓일 자리 = 위 제목 아래 ~ 아래 쟁반 위 */
 function placeStage() {
-  const top = $('#top').getBoundingClientRect().bottom + (S.screen === 'start' ? 0 : 34);
+  const top = $('#top').getBoundingClientRect().bottom + 34;
   let bottom;
   if (S.screen === 'wish') bottom = panel.getBoundingClientRect().top - 4;
+  else if (S.screen === 'start') bottom = L.vh - 72; // 버튼이 가운데 떠 있어도 공방은 준비 화면과 같은 높이로
   else bottom = tray.offsetHeight ? tray.getBoundingClientRect().top + 2 : L.vh;
-  if (S.screen === 'start') {
-    const card = $('.start-card');
-    const cardBottom = card ? card.getBoundingClientRect().bottom : top;
-    view.place({ x: 0, y: cardBottom + 4, w: L.vw, h: Math.max(80, bottom - cardBottom - 4) }, L.P);
-  } else {
+  {
     const h = Math.max(S.screen === 'wish' ? 90 : 140, bottom - top);
     view.place({ x: 0, y: bottom - h, w: L.vw, h }, L.P);
   }
@@ -210,18 +226,43 @@ function placeStage() {
 // ───────────────────────── 배경 ─────────────────────────
 
 let bgStatic = null;
+let prepBench = 0;
+let prepFront = null;
+let prepInfo = null;
+// 내 캐릭터 뒷모습 (준비 화면에서 창문을 연다)
+const charCache = {};
+function charImg() {
+  const a = playerAnimal() || 'rabbit';
+  if (!charCache[a]) {
+    const im = new Image();
+    im.src = `assets/chars/${a}_idle_up.png`;
+    charCache[a] = im;
+  }
+  return charCache[a].complete ? charCache[a] : null;
+}
+let prepTimer = 0;
+let prepTimers = [];
 let winRect = null;
 let flakes = null;
 let nightStars = null;
 function bgKind() {
+  if (S.screen === 'prep') return 'prep';
   if (S.screen === 'wish') return 'desk';
   if (S.screen === 'done') return 'night';
   if (S.screen === 'fly' || S.screen === 'sky' || S.screen === 'box') return 'scene';
+  if (S.screen === 'start') return 'day'; // 시작 화면: 준비 전 공방 (창문 닫힘, 불 꺼짐)
   return 'workshop';
 }
 function drawBg(t) {
   const kind = bgKind();
-  if (kind === 'scene') return;
+  if (kind === 'scene') {
+    if (skyKey !== 'none') {
+      skyKey = 'none';
+      skyG.setTransform(1, 0, 0, 1, 0, 0);
+      skyG.clearRect(0, 0, skyC.width, skyC.height);
+    }
+    return;
+  }
   const W = bgC.width;
   const H = bgC.height;
   if (!bgStatic || bgStatic.kind !== kind || bgStatic.W !== W || bgStatic.H !== H) {
@@ -229,10 +270,23 @@ function drawBg(t) {
     c.width = W;
     c.height = H;
     const g = c.getContext('2d');
-    if (kind === 'workshop') {
+    if (kind === 'workshop' || kind === 'prep' || kind === 'day') {
       // 작업대 윗면 = 풍등 바닥
       const benchY = Math.round((view.css.y + view.cy * view.px) / L.P);
-      const info = drawWorkshop(g, W, H, benchY);
+      // 시작(낮)·만들기(밤) / 준비: 창밖은 매 프레임(해가 진다), 걸이대·도구는 들여오는 그림으로
+      // 만들기 화면(모양·한지·꾸미기)은 해가 막 진 뒤, 날리기는 완전한 밤
+      const info = drawWorkshop(g, W, H, benchY, kind === 'prep' ? { hole: true, rack: false, layer: 'back', lit: false } : kind === 'day' ? { hole: true, rack: false, lit: false, noTools: true } : { sky: 1.75, skyHole: true });
+      prepInfo = info;
+      if (kind === 'prep') {
+        // 작업대는 따로 (걸이대가 그 뒤로 지나간다)
+        const c2 = document.createElement('canvas');
+        c2.width = W;
+        c2.height = H;
+        drawWorkshop(c2.getContext('2d'), W, H, benchY, { noTools: true, layer: 'front', lit: false });
+        prepFront = c2;
+      }
+      info.benchY = benchY;
+      prepBench = benchY;
       winRect = info.win;
       flakes = makeFlakes(Math.round(winRect.w * winRect.h * 0.03), winRect.w, winRect.h, 3);
     } else if (kind === 'desk') drawDesk(g, W, H);
@@ -243,8 +297,34 @@ function drawBg(t) {
     }
     bgStatic = { kind, W, H, c };
   }
+  const pt = t - S.prepT0;
+  const room = kind === 'workshop' || kind === 'prep' || kind === 'day';
+  // 창밖: 고해상도 캔버스 (준비 화면은 해가 지니 매 프레임, 나머지는 바뀔 때만)
+  const sv = !room || !winRect ? null : kind === 'prep' ? prepSky(pt) : kind === 'day' ? 0 : 1.75;
+  const key = room && winRect ? `${kind}|${W}|${H}|${winRect.y},${winRect.h},${winRect.x},${winRect.w}|${kind === 'prep' ? sv.toFixed(3) : ''}|${hzReady}` : 'none';
+  if (key !== skyKey) {
+    skyKey = key;
+    skyG.setTransform(1, 0, 0, 1, 0, 0);
+    skyG.clearRect(0, 0, skyC.width, skyC.height);
+    if (room && winRect) {
+      const F = skyC.width / W;
+      skyG.setTransform(F, 0, 0, F, 0, 0);
+      outsideView(skyG, winRect.x, winRect.y, winRect.w, winRect.h, 5, sv);
+    }
+  }
+  if (room) bg.clearRect(0, 0, W, H); // 창 구멍은 비워 두어 뒤의 창밖이 보이게
+  if (kind === 'prep' && winRect) drawPrepDoors(bg, prepInfo.frame, pt); // 창문 두 짝(열린다)
+  if (kind === 'day' && winRect) drawPrepDoors(bg, prepInfo.frame, 0); // 시작 화면: 닫힌 창문
   bg.drawImage(bgStatic.c, 0, 0);
   if (kind === 'workshop' && winRect) drawWindowSnow(bg, winRect, t, flakes);
+  if (kind === 'prep') {
+    // 걸이대 → 캐릭터 → 작업대(맨 앞) → 작업대 위 도구
+    drawPrepRack(bg, W, prepBench, pt);
+    drawPrepChar(bg, charImg(), W, prepBench, pt);
+    if (prepFront) bg.drawImage(prepFront, 0, 0);
+    drawPrep(bg, W, prepBench, pt);
+    drawPrepLights(bg, W, H, prepInfo.lights, pt, winRect);
+  }
   if (kind === 'night') {
     drawStars(bg, nightStars, 0, H, t, W);
     drawSnow(bg, flakes, W, H, t);
@@ -297,7 +377,11 @@ function go(screen, opts = {}) {
     scene = null;
     wind(false);
   }
-  for (const id of ['#flyui', '#skyui', '#skystatus', '#boxgrid', '#npcgrid']) $(id)?.remove();
+  for (const id of ['#flyui', '#skyui', '#skystatus', '#boxgrid', '#boxbar', '#npcgrid', '#reflect', '#tagprev']) $(id)?.remove();
+  clearTimeout(prepTimer);
+  prepTimers.forEach(clearTimeout);
+  prepTimers = [];
+  $('#prepmsg')?.remove();
   $('#sheet').hidden = true;
   S.screen = screen;
   app.dataset.screen = screen;
@@ -310,16 +394,17 @@ function go(screen, opts = {}) {
   S.sel = null;
   view.selIdx = -1;
   view.mode = screen === 'shape' ? 'frame' : 'paper';
+  // 준비·소원 화면엔 아직 풍등이 없다. 소원 쪽지는 완성부터 풍등 밑에 단다
+  view.hidden = screen === 'prep' || screen === 'wish' || screen === 'start'; // 시작 화면은 준비 전 공방 그림만
+  view.showTag = screen === 'done'; // 시작 화면엔 쪽지 없이
+  if (screen === 'prep') S.prepT0 = clock;
   // 불은 날리기 화면에서 붙인다 (그 전에는 빛나지 않는다). 시작 화면의 견본 풍등만 불이 켜져 있다
   view.lightTarget = screen === 'start' ? 1 : 0;
   view.light = screen === 'start' ? 1 : 0;
   view.liftTarget = screen === 'done' ? 1 : 0;
   if (screen !== 'done') view.lift = 0;
-  // 시작 화면: 왼쪽 비움 · 오른쪽 [X](마을로) / 게임 화면: 왼쪽 ◀ 이전 · 오른쪽 톱니바퀴(설정)
-  $('#back').style.visibility = screen === 'start' ? 'hidden' : 'visible';
-  $('#back').setAttribute('aria-label', '이전');
-  $('#back').textContent = '◀';
-  setGear('gear'); // 시작 화면도 오른쪽 위는 설정 (마을로는 아래 버튼)
+  // 위 줄: 왼쪽 정렬 제목 · 오른쪽 설정. (이전은 아래 버튼으로만)
+  setGear();
   closeOverlay();
   renderSteps();
   renderTray();
@@ -390,16 +475,11 @@ const gearSvg = () => {
   );
   return svg;
 };
-function setGear(kind) {
+function setGear() {
   const b = $('#gear');
-  b.dataset.kind = kind;
-  if (kind === 'close') {
-    b.replaceChildren('✕');
-    b.setAttribute('aria-label', '닫고 마을로 돌아가기');
-  } else {
-    b.replaceChildren(gearSvg());
-    b.setAttribute('aria-label', '설정');
-  }
+  b.dataset.kind = 'gear';
+  b.replaceChildren(pixIcon('gear', 22));
+  b.setAttribute('aria-label', '설정');
 }
 $('#gear').onclick = () => {
   sfx.tap();
@@ -471,9 +551,35 @@ function openSettings() {
         el('button', { class: 'btn go', on: { click: () => (sfx.tap(), closeOverlay()) } }, '계속하기'),
         el('button', { class: 'btn', on: { click: () => (sfx.tap(), goVillage()) } }, '마을로 돌아가기'),
       ),
+      resetMineBtn(),
       el('button', { class: 'link-btn', on: { click: () => (sfx.tap(), S.admin ? go('npcadmin') : openAdminLogin()) } }, S.admin ? '관리자: 마을 사람 풍등 고치기' : '관리자'),
     ),
   );
+}
+/** 내 풍등 모두 지우기 (마을 사람 풍등은 그대로). 한 번 더 눌러야 지워진다 */
+function resetMineBtn() {
+  let armed = false;
+  const b = el('button', { class: 'link-btn' }, '내 풍등 모두 지우기');
+  b.addEventListener('click', () => {
+    sfx.tap();
+    if (!armed) {
+      armed = true;
+      b.textContent = '정말 지울까요? 한 번 더 누르면 지워져요';
+      return;
+    }
+    store.saveMine([]);
+    store.clearDraft();
+    try {
+      localStorage.removeItem('sv_lamp_reflect');
+    } catch {}
+    S.draft = null;
+    S.editing = null;
+    S.reflect = null;
+    b.textContent = '내 풍등을 모두 지웠어요';
+    b.disabled = true;
+    toast('내 풍등을 모두 지웠어요');
+  });
+  return b;
 }
 /** 게임 방법 */
 function openHowTo() {
@@ -508,26 +614,15 @@ window.addEventListener(
 // ───────────────────────── 시작 화면 ─────────────────────────
 
 function renderStart() {
-  const draft = S.draft;
-  const card = el(
+  // 가운데에 세로로 네 개: [게임 시작] [내 풍등] [밤하늘] [마을로] (오른쪽 위 톱니 = 설정)
+  // 시작 화면에서는 늘 처음부터 새로 만든다
+  const inner = el(
     'div',
-    { class: 'start-card', style: { top: `calc(${$('#top').getBoundingClientRect().bottom + 6}px)` } },
-    el('div', { class: 'plaque' }, el('b', {}, '소원 공방'), el('span', {}, '새해 소원을 하늘로')),
-  );
-  app.append(card);
-  // [게임 방법] [게임 시작] / [내 풍등] [밤하늘] [마을로]  (오른쪽 위 톱니 = 설정)
-  const inner = el('div', { class: 'tray-inner start-tray' });
-  const startBtn = el('button', { class: 'btn go', on: { click: () => startMaking(false) } }, '게임 시작');
-  inner.append(
-    el('div', { class: 'start-actions' }, el('button', { class: 'btn', on: { click: () => (sfx.tap(), openHowTo()) } }, '게임 방법'), startBtn),
-    draft ? el('button', { class: 'link-btn', on: { click: () => startMaking(true) } }, '만들던 풍등이 있어요 · 처음부터 새로 만들기') : el('span'),
-    el(
-      'div',
-      { class: 'start-sub' },
-      el('button', { class: 'btn navy sm', on: { click: () => ((S.returnTo = 'start'), go('box')) } }, '내 풍등'),
-      el('button', { class: 'btn navy sm', on: { click: () => ((S.returnTo = 'start'), go('sky')) } }, '밤하늘'),
-      el('button', { class: 'btn navy sm', on: { click: () => (sfx.tap(), goVillage()) } }, '마을로'),
-    ),
+    { class: 'tray-inner start-menu' },
+    el('button', { class: 'btn go', on: { click: () => startMaking(true) } }, '게임 시작'),
+    el('button', { class: 'btn go', on: { click: () => ((S.returnTo = 'start'), go('box')) } }, '내 풍등'),
+    el('button', { class: 'btn go', on: { click: () => ((S.returnTo = 'start'), go('sky')) } }, '밤하늘'),
+    el('button', { class: 'btn go', on: { click: () => (sfx.tap(), goVillage()) } }, '마을로'),
   );
   tray.replaceChildren(inner);
 }
@@ -536,21 +631,31 @@ function startMaking(fresh) {
   sfx.wood();
   if (fresh || !S.draft) {
     S.design = newDesign();
-    S.visited = new Set(['shape']);
+    S.visited = new Set(['wish']);
     S.hist = [];
     S.editing = null;
     S.made = Date.now();
     store.clearDraft();
     S.draft = null;
-    go('shape');
+    // 이번 풍등의 질문 (두 번째 풍등부터 아쉬움·내려놓기 질문도)
+    S.reflect = pickReflect(store.loadMine().length);
+    saveReflect(S.reflect);
+    S.afterPrep = 'wish';
+    go('prep');
   } else {
     const d = S.draft;
     S.design = d.design;
-    S.visited = new Set(d.visited.length ? d.visited : ['shape']);
+    S.visited = new Set(d.visited.length ? d.visited : ['wish']);
     S.editing = d.editing;
     S.made = d.made;
     S.hist = [];
-    go(d.step === 'done' ? 'done' : d.step);
+    if (!S.reflect) {
+      S.reflect = pickReflect(store.loadMine().length);
+      saveReflect(S.reflect);
+    }
+    // 이어 만들 때도 준비 연출부터 (끝나면 만들던 단계로)
+    S.afterPrep = d.step === 'done' ? 'done' : d.step;
+    go('prep');
   }
 }
 
@@ -563,9 +668,50 @@ function renderTray() {
   else if (s === 'paper') trayPaper();
   else if (s === 'decor') trayDecor();
   else if (s === 'done') trayDone();
+  else if (s === 'prep') trayPrep();
   else if (s === 'start') return; // renderStart
   else tray.replaceChildren();
   requestAnimationFrame(placeStage);
+}
+
+/** 준비: 한지를 꺼내 먼지를 털고 정리하는 동안, 가운데에 2026년을 돌아보는 질문 (답은 받지 않는다) */
+function trayPrep() {
+  const label = el('span', { class: 'label grow', style: { textAlign: 'center' } }, '한지 걸이대를 밀어 들여와요');
+  const to = S.afterPrep || 'wish';
+  const nextLabel = to === 'wish' ? '소원 적기' : '이어서 만들기';
+  const next = nextBtn(nextLabel, () => go(to));
+  // 준비가 끝나기 전엔 [SKIP]: 연출을 건너뛰고 바로 다음으로
+  next.textContent = 'SKIP';
+  next.classList.remove('go');
+  next.classList.add('skip');
+  tray.replaceChildren(el('div', { class: 'tray-inner' }, el('div', { class: 'row nav-row' }, prevBtn('start'), label, next)));
+  const q = S.reflect || pickReflect(store.loadMine().length);
+  const done = () => {
+    if (S.screen !== 'prep') return;
+    label.textContent = '준비가 끝났어요';
+    next.textContent = nextLabel;
+    next.classList.remove('skip');
+    next.classList.add('go');
+    sfx.paper();
+  };
+  // 가운데 한마디 (해가 저무는 말 → 2026 질문 → 2027 질문, 모두 같은 효과로)
+  const say = (text, kicker) => {
+    if (S.screen !== 'prep') return;
+    $('#prepmsg')?.remove();
+    const top = $('#top').getBoundingClientRect().bottom + 70;
+    app.append(el('div', { class: `prep-msg${kicker ? ' q' : ''}`, id: 'prepmsg', style: { top: `${top}px` } }, kicker ? el('span', { class: 'pm-kicker' }, kicker) : null, text));
+  };
+  const fade = () => $('#prepmsg')?.classList.add('out');
+  const at = (sec, fn) => setTimeout(() => S.screen === 'prep' && fn(), sec * 1000);
+  label.textContent = ''; // 준비 중엔 비워 두고, 끝나면 '준비가 끝났어요'만
+  prepTimers = [
+    at(PREP_T.msg[0], () => say('2026년의 해가 저물어가요')),
+    at(PREP_T.msg[1], fade),
+    at(PREP_T.q26[0], () => say(q.q26, '2026년을 돌아보며')),
+    at(PREP_T.q26[1], fade), // 등불이 켜지기 전에 살며시 사라진다
+    at(PREP_T.q27, () => say(q.q27, '2027년을 생각하며')), // 등불이 다 켜지면 새해 질문 (소원 적기 전까지 그대로)
+    at(PREP_T.done, done),
+  ];
 }
 
 function prevBtn(to) {
@@ -604,7 +750,7 @@ function trayShape() {
     };
     grid.append(b);
   }
-  tray.replaceChildren(el('div', { class: 'tray-inner' }, grid, el('div', { class: 'row nav-row' }, prevBtn('start'), el('span', { class: 'label grow', style: { textAlign: 'center' } }, geometry(S.design.shape).shape.desc), nextBtn('다음', () => go('paper')))));
+  tray.replaceChildren(el('div', { class: 'tray-inner' }, grid, el('div', { class: 'row nav-row' }, prevBtn('wish'), el('span', { class: 'grow' }), nextBtn('다음', () => go('paper')))));
 }
 function popLantern() {
   const c = view.canvas;
@@ -828,6 +974,17 @@ function trayDecor() {
     // 아이콘 버튼 한 줄 (칸을 고르게 나눠 꽉 채운다). 띠는 돌리기·뒤집기가 없다
     const ib = (ico, label, fn, on = false) => el('button', { class: `btn ed ${on ? 'go' : ''}`, 'aria-label': label, title: label, on: { click: fn } }, pixIcon(ico));
     const del = () => (commit((d) => (d.motifs = d.motifs.filter((x) => x.id !== m.id))), (S.sel = null), sfx.paper(), trayDecor());
+    // 한 칸 앞으로 (보는 쪽으로): 그리는 순서에서 바로 뒤 문양과 자리를 바꾼다
+    const idx = S.design.motifs.findIndex((x) => x.id === m.id);
+    const frontBtn = ib(
+      'front',
+      '한 칸 앞으로',
+      edit((x, d) => {
+        const i = d.motifs.findIndex((y) => y.id === x.id);
+        if (i >= 0 && i < d.motifs.length - 1) [d.motifs[i], d.motifs[i + 1]] = [d.motifs[i + 1], d.motifs[i]];
+      }),
+    );
+    if (idx < 0 || idx >= S.design.motifs.length - 1) frontBtn.disabled = true; // 이미 맨 앞
     inner.append(
       el(
         'div',
@@ -837,6 +994,7 @@ function trayDecor() {
         band ? null : ib('rotL', '왼쪽으로 90도 돌리기', edit((x) => (x.r = (x.r + 270) % 360))),
         band ? null : ib('rotR', '오른쪽으로 90도 돌리기', edit((x) => (x.r = (x.r + 90) % 360))),
         ib('copy', '복사', () => duplicateMotif(m)),
+        frontBtn,
         ib('trash', '삭제', del),
         ib('undo', '되돌리기', undo),
         ib('check', '완료', () => ((S.sel = null), sfx.tap(), trayDecor()), true),
@@ -852,7 +1010,7 @@ function trayDecor() {
       ),
     );
   }
-  inner.append(el('div', { class: 'row nav-row' }, prevBtn('paper'), el('span', { class: 'label grow', style: { textAlign: 'center' } }, m ? '문양을 끌어서 옮겨요' : '도장을 눌러 찍어요'), nextBtn('다음', () => go('wish'))));
+  inner.append(el('div', { class: 'row nav-row' }, prevBtn('paper'), el('span', { class: 'label grow', style: { textAlign: 'center' } }, m ? '문양을 끌어서 옮겨요' : '도장을 눌러 찍어요'), nextBtn('완성', () => readyToFinish() && go('done'))));
   tray.replaceChildren(inner);
   view.selIdx = m ? S.design.motifs.indexOf(m) : -1;
   view.dirty = true;
@@ -1078,10 +1236,9 @@ function trayDone() {
       el(
         'div',
         { class: 'row' },
-        el('button', { class: 'btn sm grow', on: { click: () => go('decor') } }, '다시 꾸미기'),
-        el('button', { class: 'btn sm grow', on: { click: saveToBox } }, '저장하기'),
+        el('button', { class: 'btn grow', on: { click: () => go('decor') } }, '다시 꾸미기'),
+        el('button', { class: 'btn go grow', on: { click: () => go('fly') } }, '풍등 날리기'),
       ),
-      el('button', { class: 'btn go', on: { click: () => go('fly') } }, '풍등 날리기'),
     ),
   );
 }
@@ -1139,88 +1296,128 @@ function plumMark() {
 function renderWish() {
   fiberBg();
   const d = S.design;
+  const t = d.text;
+  if (t.mode !== 'tag') commit((dd) => (dd.text.mode = 'tag'), { snap: false });
   const letter = el('div', { class: 'letter' });
-  const tabs = el('div', { class: 'ltabs' }, el('button', { class: 'on' }, '풍등에 적을 한마디'));
   const body = el('div', { class: 'lbody' });
-  {
-    const t = d.text;
-    const count = el('span', { class: 'count' }, `${[...t.t].length}/${LIMITS.PHRASE}`);
-    const input = el('input', { class: 'write', type: 'text', maxlength: String(LIMITS.PHRASE), placeholder: '예) 올해도 건강하자', value: t.t, enterkeyhint: 'done', 'aria-label': '풍등에 적을 한마디' });
-    let snapT = 0;
-    input.addEventListener('input', () => {
-      const v = [...input.value].slice(0, LIMITS.PHRASE).join('');
-      if (v !== input.value) input.value = v;
-      const now = performance.now();
-      commit((dd) => ((dd.text.t = v), (dd.text.on = true)), { snap: now - snapT > 1500 });
-      snapT = now;
-      count.textContent = `${[...v].length}/${LIMITS.PHRASE}`;
-      onCheck.checked = true;
-    });
-    input.addEventListener('keydown', (e) => e.key === 'Enter' && input.blur());
-    input.addEventListener('focus', () => setTimeout(() => input.scrollIntoView({ block: 'nearest' }), 300));
-    const onCheck = el('input', { type: 'checkbox', checked: t.on });
-    onCheck.onchange = () => {
-      commit((dd) => (dd.text.on = onCheck.checked));
-      sfx.tap();
-    };
-    const chips = el('div', { class: 'chips' });
-    for (const [cat, p] of PHRASES)
-      chips.append(
-        el(
-          'button',
-          {
-            class: 'chip',
-            on: {
-              click: () => {
-                commit((dd) => ((dd.text.t = p), (dd.text.on = true)));
-                input.value = p;
-                onCheck.checked = true;
-                count.textContent = `${[...p].length}/${LIMITS.PHRASE}`;
-                sfx.paper();
-              },
-            },
-          },
-          el('b', {}, cat),
-          p,
-        ),
-      );
-    const inks = el('div', { class: 'inks ink-row' });
-    INK.forEach((c, i) =>
-      inks.append(
-        el('button', {
-          class: `ink ${t.c === i ? 'on' : ''}`,
-          style: { background: c.hex },
-          'aria-label': `글자 ${c.name}`,
-          on: { click: () => (commit((dd) => (dd.text.c = i)), sfx.ink(), renderWish()) },
-        }),
-      ),
-    );
-    const seg = (items, cur, fn) => el('div', { class: 'seg' }, ...items.map(([v, label]) => el('button', { class: cur === v ? 'on' : '', on: { click: () => (commit((dd) => fn(dd, v)), sfx.tap(), renderWish()) } }, label)));
+  // 맨 위: 2026 질문과 이어지는 2027 질문
+  const q = S.reflect;
+  if (q)
     body.append(
-      el('label', { class: 'switch' }, onCheck, '풍등에 적기'),
-      el('div', { class: 'field' }, input),
-      count,
-      el('div', { class: 'note' }, '풍등에 적은 한마디는 밤하늘에서 다른 사람도 볼 수 있어요.'),
-      el('div', { class: 'label', style: { color: '#6d5a44' } }, '추천 문구'),
-      chips,
-      el('div', { class: 'field' }, el('i', {}, '글자 색'), inks),
-      el('div', { class: 'field' }, el('i', {}, '크기'), seg([[0, '작게'], [1, '보통'], [2, '크게']], t.size, (dd, v) => (dd.text.size = v))),
-      el('div', { class: 'field' }, el('i', {}, '쓰기'), seg([['h', '가로'], ['v', '세로']], t.dir, (dd, v) => (dd.text.dir = v))),
       el(
         'div',
-        { class: 'field' },
-        el('i', {}, '위치'),
-        el('span', { class: 'count', style: { textAlign: 'left', flex: 1 } }, '위 풍등의 글자를 끌어서 옮겨요'),
-        el('button', { class: 'chip', on: { click: centerText } }, '가운데로'),
+        { class: 'q27 both' },
+        el('div', { class: 'qline' }, el('span', {}, '2026'), el('i', {}, q.q26)),
+        el('div', { class: 'qline now' }, el('span', {}, '2027'), el('b', {}, q.q27)),
       ),
     );
-  }
-  letter.append(tabs, body, plumMark());
-  const foot = el('div', { class: 'panel-foot' }, el('button', { class: 'btn', on: { click: () => go('decor') } }, '이전'), el('button', { class: 'btn go', on: { click: () => readyToFinish() && go('done') } }, '완성'));
+  const count = el('span', { class: 'count' }, `${[...t.t].length}/${LIMITS.PHRASE}`);
+  const input = el('input', { class: 'write', type: 'text', maxlength: String(LIMITS.PHRASE), value: t.t, enterkeyhint: 'done', 'aria-label': '쪽지에 적을 소원' });
+  let snapT = 0;
+  const setText = (v, snap) => {
+    commit((dd) => ((dd.text.t = v), (dd.text.on = true), (dd.text.mode = 'tag')), { snap });
+    count.textContent = `${[...v].length}/${LIMITS.PHRASE}`;
+    drawTagPreview();
+  };
+  input.addEventListener('input', () => {
+    const v = [...input.value].slice(0, LIMITS.PHRASE).join('');
+    if (v !== input.value) input.value = v;
+    const now = performance.now();
+    setText(v, now - snapT > 1500);
+    snapT = now;
+  });
+  input.addEventListener('keydown', (e) => e.key === 'Enter' && input.blur());
+  input.addEventListener('focus', () => setTimeout(() => input.scrollIntoView({ block: 'nearest' }), 300));
+  const chips = el('div', { class: 'chips' });
+  for (const p of phrasesFor(S.reflect?.q27))
+    chips.append(
+      el(
+        'button',
+        {
+          class: 'chip',
+          on: {
+            click: () => {
+              input.value = p;
+              setText(p, true);
+              sfx.paper();
+            },
+          },
+        },
+        p,
+      ),
+    );
+  body.append(
+    el('div', { class: 'field' }, input),
+    count,
+    el('div', { class: 'label', style: { color: '#6d5a44' } }, '추천 문구'),
+    chips,
+  );
+  letter.classList.add('notab');
+  letter.append(body, plumMark());
+  const foot = el(
+    'div',
+    { class: 'panel-foot' },
+    el('button', { class: 'btn', on: { click: () => go('start') } }, '이전'),
+    el('button', { class: 'btn go', on: { click: () => (S.design.text.t.trim() ? go('shape') : toast('쪽지에 소원을 적어 주세요')) } }, '풍등 만들기'),
+  );
   const keepScroll = panel.querySelector('.lbody')?.scrollTop || 0;
   panel.replaceChildren(letter, foot);
   body.scrollTop = keepScroll;
   sizeWishPanel();
+}
+
+/** 소원 적기 화면 위쪽: 끈에 매달린 쪽지 미리보기 */
+function drawTagPreview() {
+  if (S.screen !== 'wish') return;
+  const top = $('#steps').getBoundingClientRect().bottom + 2;
+  const bottom = panel.getBoundingClientRect().top - 6;
+  const avail = Math.max(60, bottom - top);
+  // 마을 도트 크기(L.P)로, 칸 수는 높이에 맞춘다
+  const res = Math.max(20, Math.min(44, Math.floor(avail / L.P / 2.05)));
+  const s = res / 28;
+  const W = Math.round(26 * s);
+  const H = Math.round((6 + 46 + 2) * s) + 6;
+  const img = new ImageData(W, H);
+  const put = (x, y, c) => {
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const o = (y * W + x) * 4;
+    img.data[o] = c[0];
+    img.data[o + 1] = c[1];
+    img.data[o + 2] = c[2];
+    img.data[o + 3] = 255;
+  };
+  // 위에서 내려오는 끈
+  for (let y = 0; y < 3; y++) put(Math.floor(W / 2), y, [150, 104, 62]);
+  const r = drawTagBody(put, Math.floor(W / 2), 3, res);
+  let box = $('#tagprev');
+  if (!box) {
+    box = el('div', { id: 'tagprev', class: 'tagprev' });
+    app.append(box);
+  }
+  const k = L.P;
+  const cv = el('canvas');
+  cv.width = W * k;
+  cv.height = H * k;
+  const g = cv.getContext('2d');
+  const sm = document.createElement('canvas');
+  sm.width = W;
+  sm.height = H;
+  sm.getContext('2d').putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(sm, 0, 0, W * k, H * k);
+  const tc = tagTextCanvas(S.design.text.t || ' ', r.w * k * 2, r.h * k * 2);
+  if (tc) {
+    g.imageSmoothingEnabled = true;
+    g.drawImage(tc, r.x * k, r.y * k, tc.width / 2, tc.height / 2);
+  } else {
+    g.fillStyle = 'rgba(120,96,80,.45)';
+    g.font = `600 ${Math.round(11 * k * s * 0.6)}px SnowText, sans-serif`;
+    g.textAlign = 'center';
+    g.fillText('소원', (r.x + r.w / 2) * k, (r.y + r.h / 2) * k);
+  }
+  box.style.top = `${top}px`;
+  box.style.height = `${bottom - top}px`;
+  box.replaceChildren(cv);
 }
 
 function centerText() {
@@ -1238,7 +1435,7 @@ function sizeWishPanel() {
   const preview = kb ? Math.max(84, Math.min(130, avail * 0.3)) : Math.max(150, Math.min(avail * 0.42, 300));
   panel.style.top = `${top + preview}px`;
   panel.style.bottom = '0px';
-  requestAnimationFrame(placeStage);
+  requestAnimationFrame(() => (placeStage(), drawTagPreview()));
 }
 
 // ───────────────────────── 풍등 조작 (터치) ─────────────────────────
@@ -1400,8 +1597,9 @@ async function startFly() {
   // 불꽃을 꾹 누르면 게이지가 차오르며 불이 붙는다. 가득 차면 저절로 날아간다 (떼면 천천히 줄어들 뿐, 실패는 없다)
   const fill = el('i');
   const gauge = el('div', { class: 'gauge', 'aria-hidden': 'true' }, fill);
-  const btn = el('button', { class: 'fire-btn', 'aria-label': '꾹 눌러서 풍등에 불 붙이기' }, fireIcon(L.P));
-  const ui = el('div', { class: 'sky-ui fly-ui' }, gauge, btn);
+  const btn = el('button', { class: 'fire-btn', 'aria-label': '꾹 눌러서 풍등에 불 붙이기' }, fireIcon());
+  const flyBack = el('button', { class: 'btn sm fly-back', on: { click: back } }, '이전');
+  const ui = el('div', { class: 'sky-ui fly-ui' }, gauge, btn, flyBack);
   ui.id = 'flyui';
   app.append(ui);
   const HOLD = 2.2;
@@ -1452,31 +1650,42 @@ async function startFly() {
   };
 }
 
-/** 픽셀 불꽃 그림 */
-function fireIcon(P) {
-  const rows = [
-    '.....r......',
-    '....rr......',
-    '....rrr..r..',
-    '...rroor.r..',
-    '...rooorrr..',
-    '..rrooyorr..',
-    '..roooyyor..',
-    '.rrooyyyorr.',
-    '.rooyywyyor.',
-    '.rooywwwyor.',
-    '.roooywyoor.',
-    '..rrooyoor..',
-    '...rrrrrr...',
-  ];
-  const C = { r: '#c7372d', o: '#f08a2c', y: '#ffd35a', w: '#fff6d0' };
+/** 불꽃 그림: 촘촘한 도트(20×26)로 겹겹이 — 바깥 빨강 → 주황 → 노랑 → 흰 심지, 진한 테두리 */
+function fireIcon() {
+  // 단순한 불꽃: 바깥 새빨강 + 가운데 주황 (매끈한 선으로, 화면 화소 그대로)
+  const W = 40;
+  const H = 52;
+  const K = 3; // 레티나에서도 또렷하게
   const c = el('canvas');
-  c.width = 12;
-  c.height = rows.length;
+  c.width = W * K;
+  c.height = H * K;
   const g = c.getContext('2d');
-  rows.forEach((r, y) => [...r].forEach((ch, x) => C[ch] && ((g.fillStyle = C[ch]), g.fillRect(x, y, 1, 1))));
-  c.style.width = `${12 * P * 1.6}px`;
-  c.style.height = `${rows.length * P * 1.6}px`;
+  g.scale(K, K);
+  // 바깥 불꽃 (아래는 둥글고, 위로 휘어 올라간 끝 + 왼쪽 작은 불길)
+  g.beginPath();
+  g.moveTo(20, 50);
+  g.bezierCurveTo(9, 50, 3, 42, 4, 33);
+  g.bezierCurveTo(5, 25, 10, 21, 12, 14);
+  g.bezierCurveTo(15, 18, 15, 22, 15, 24);
+  g.bezierCurveTo(18, 17, 22, 10, 21, 2);
+  g.bezierCurveTo(30, 8, 37, 19, 36, 32);
+  g.bezierCurveTo(36, 43, 29, 50, 20, 50);
+  g.closePath();
+  g.fillStyle = '#e8231c';
+  g.fill();
+  // 가운데 불꽃 (주황)
+  g.beginPath();
+  g.moveTo(20, 45);
+  g.bezierCurveTo(14, 45, 11, 40, 12, 35);
+  g.bezierCurveTo(13, 30, 17, 28, 19, 22);
+  g.bezierCurveTo(24, 27, 28, 31, 28, 36);
+  g.bezierCurveTo(28, 41, 25, 45, 20, 45);
+  g.closePath();
+  g.fillStyle = '#ff8a1f';
+  g.fill();
+  c.style.width = `${W}px`;
+  c.style.height = `${H}px`;
+  c.style.imageRendering = 'auto';
   return c;
 }
 
@@ -1522,7 +1731,7 @@ function deviceId() {
 
 function startSky() {
   tray.replaceChildren();
-  const sk = new SkyScene(bgC, hiC);
+  const sk = new SkyScene(bgC, hiC, skyC);
   scene = sk;
   const topPad = Math.round(($('#top').getBoundingClientRect().bottom + 30) / L.P);
   sk.init(bgC.width, bgC.height, topPad, Math.round(bgC.height * 0.42));
@@ -1535,6 +1744,7 @@ function startSky() {
   const ui = el(
     'div',
     { class: 'sky-ui' },
+    el('button', { class: 'btn', on: { click: back } }, '이전'),
     el('button', { class: 'btn go', on: { click: () => ((S.returnTo = 'start'), startMaking(true)) } }, '새 풍등 만들기'),
     el('button', { class: 'btn', on: { click: () => ((S.returnTo = 'sky'), go('box')) } }, '내 풍등'),
     el('button', { class: 'btn navy', on: { click: () => (saveNow(), exitToVillage() || go('start')) } }, '마을로'),
@@ -1647,7 +1857,9 @@ function openSheet(r) {
   letter.append(foot, plumMark());
   sheet.replaceChildren(letter);
   sheet.hidden = false;
-  sheet.onclick = (e) => e.target === sheet && close();
+  // 모바일: 손가락을 뗀 뒤 같은 자리에 따라오는 click이 바로 창을 닫지 않게 잠깐 무시
+  const openedAt = performance.now();
+  sheet.onclick = (e) => e.target === sheet && performance.now() - openedAt > 450 && close();
   return foot;
 }
 const shapeNameOf = (id) => SHAPES.find((s) => s.id === id)?.name ?? '풍등';
@@ -1780,7 +1992,9 @@ function startBox() {
     grid.append(item);
     requestAnimationFrame(bakeNext);
   };
-  app.append(grid);
+  const bar = el('div', { class: 'sky-ui', id: 'boxbar' }, el('button', { class: 'btn', on: { click: back } }, '이전'), el('button', { class: 'btn go', on: { click: () => startMaking(true) } }, '새 풍등 만들기'));
+  grid.style.bottom = '78px';
+  app.append(grid, bar);
   bakeNext();
 }
 
@@ -2050,8 +2264,18 @@ function frame(now) {
 
 async function boot() {
   try {
-    await Promise.race([document.fonts.load('700 12px SnowText'), new Promise((r) => setTimeout(r, 1500))]);
+    await Promise.race([Promise.all([document.fonts.load('700 12px SnowText'), document.fonts.load('400 16px Kkokkoma', '소원')]), new Promise((r) => setTimeout(r, 1500))]);
   } catch {}
+  // 손글씨 글꼴이 늦게 도착하면 쪽지 글씨를 다시 그린다
+  document.fonts
+    .load('400 16px Kkokkoma', '소원')
+    .then((f) => {
+      if (!f.length) return;
+      tagFont.ver++;
+      view.draw(clock);
+      drawTagPreview();
+    })
+    .catch(() => {});
   S.draft = store.loadDraft();
   if (S.draft) S.design = S.draft.design;
   view.setDesign(S.design);

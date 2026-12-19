@@ -1023,6 +1023,97 @@ try:
 except Exception as e:  # 마을 저장소가 없으면 예전 그림을 그대로 둔다
     print('동물 얼굴 건너뜀:', e)
 
+# ───────────── 테두리 걷어 내기 (스티커 전체) ─────────────
+# 바깥 테두리(둘레의 진한 칸)는 지우고, 안쪽의 테두리 선은 같은 색의 옅은 그늘(D)로 바꾼다.
+def _rgb(p, main):
+    if p == 'M':
+        return main
+    if p == 'L':
+        return [t + (255 - t) * 0.45 for t in main]
+    if p == 'D':
+        return [t * 0.78 for t in main]
+    if p == 'O':
+        return [t * 0.64 for t in main]
+    return p
+
+
+def _luma(c):
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+
+def deoutline(v):
+    band = bool(v.get('band'))
+    rows = [list(r) for r in v['rows']]
+    pal = v['pal']
+    main = v['main']
+    H, W = len(rows), len(rows[0])
+
+    def at(y, x):
+        if band:
+            x %= W
+        if 0 <= y < H and 0 <= x < W:
+            return rows[y][x]
+        return ' '
+
+    def edge(y, x):
+        return any(at(y + dy, x + dx) == ' ' for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)))
+
+    def lum(ch):
+        return _luma(_rgb(pal[ch], main))
+
+    if v.get('fixed'):
+        # 마을 캐릭터 얼굴: 테두리 색(=main)인 둘레 칸을 끝까지 걷어 낸다 (눈·입 같은 안쪽 선은 그대로)
+        for _ in range(4):
+            kill = [(y, x) for y in range(H) for x in range(W) if rows[y][x] != ' ' and list(pal[rows[y][x]]) == list(main) and edge(y, x)]
+            if not kill:
+                break
+            for y, x in kill:
+                rows[y][x] = ' '
+    for _ in range(0 if v.get('fixed') else 2):  # 두 겹 테두리(진한 선 + 그림자)도 걷히게 두 번
+        kill = set()
+        for y in range(H):
+            for x in range(W):
+                ch = rows[y][x]
+                if ch == ' ' or not edge(y, x):
+                    continue
+                inner = [at(y + dy, x + dx) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx or dy)]
+                inner = [c for c in inner if c != ' ' and c != ch]
+                brighter = [c for c in inner if lum(c) > lum(ch) * 1.2 + 8]
+                if pal[ch] == 'O' or (brighter and lum(ch) < 150):
+                    kill.add((y, x))
+        if not kill:
+            break
+        for y, x in kill:
+            rows[y][x] = ' '
+    # 안쪽에 남은 테두리 선 → 옅은 그늘
+    for y in range(H):
+        for x in range(W):
+            if rows[y][x] != ' ' and pal.get(rows[y][x]) == 'O':
+                rows[y][x] = '-'
+    pal.setdefault('-', 'D')
+    # 홀로 남은 칸 정리
+    for y in range(H):
+        for x in range(W):
+            if rows[y][x] != ' ' and all(at(y + dy, x + dx) == ' ' for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx or dy)):
+                rows[y][x] = ' '
+    out = [''.join(r) for r in rows]
+    if not band:  # 빈 둘레 잘라 내기
+        while out and not out[0].strip():
+            out.pop(0)
+        while out and not out[-1].strip():
+            out.pop()
+        l = min(len(r) - len(r.lstrip()) for r in out if r.strip())
+        r_ = max(len(r.rstrip()) for r in out)
+        out = [r[l:r_] for r in out]
+    v['rows'] = out
+    used = set(''.join(out))
+    v['pal'] = {k: c for k, c in pal.items() if k in used or k in 'MLD*+-'}
+
+
+for k, v in OUT.items():
+    if not k.startswith('c_'):  # NPC 풍등용 그림은 그대로
+        deoutline(v)
+
 js = ('// 자동 생성: tools/sticker_art.py — 풍등 문양·스티커 도트 그림\n'
       '// rows: 한 글자 = 한 칸, pal: 글자 → [r,g,b] 또는 M(고른 색)·L(밝게)·D(어둡게)·O(테두리)\n'
       f'export const CUTE = {json.dumps(OUT, ensure_ascii=False)};\n')

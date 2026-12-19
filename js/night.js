@@ -1,7 +1,7 @@
 // 겨울밤 장면: 풍등 날리기(마을 마당) / 소원의 밤하늘(함께 감상)
 
 import { npcArt, NPC_LANTERNS } from './npc-art.js';
-import { drawHanok, drawRidge, drawSkyBand, drawSnow, drawStars, makeFlakes, makeStars, nightTint } from './scenes.js';
+import { drawHanok, drawHorizonGlow, drawRidge, drawSkyBand, drawSnow, drawStars, drawVillageHorizon, horizonReady, makeFlakes, makeStars, nightTint } from './scenes.js';
 import { scenePixel } from './pixel.js';
 import { lanternSprite } from './view.js';
 import { ANIMALS } from './village.js';
@@ -128,8 +128,10 @@ export class FlyScene {
     c.height = h;
     const g = c.getContext('2d');
     const gy = h - Math.round(H * 0.2); // 땅 높이 (이 그림 기준)
-    drawRidge(g, W, gy - Math.round(H * 0.17), 40, '#1c2647', '#c3cdea', 3);
-    drawRidge(g, W, gy - Math.round(H * 0.09), 26, '#222e55', '#d7def3', 8);
+    // 마을 그림처럼 눈 덮인 산 (해가 다 진 밤 색)
+    drawHorizonGlow(g, W, gy - Math.round(H * 0.08), Math.round(H * 0.22), [150, 96, 150], 0.3);
+    // 눈꽃마을 배경 그림 그대로 (밤빛)
+    drawVillageHorizon(g, W, gy - Math.round(H * 0.06), Math.round(H * 0.26), { dark: 0.7 });
     // 나무 (양쪽 끝, 집 뒤)
     const A = this.a;
     const r = rng(5);
@@ -206,18 +208,9 @@ export class FlyScene {
     const gy = Math.round(this.ground - cam);
     const A = this.a;
     const lit = this.phase === 'rise' || this.phase === 'done' ? 1 : this.light;
-    if (A.ch && gy - 32 < H) {
-      const hop = this.phase === 'rise' && this.rise < 0.5 ? -Math.round(Math.sin((this.rise / 0.5) * Math.PI) * 3) : 0;
-      g.drawImage(A.ch, Math.round(W / 2 - 16), gy - 30 + hop);
-      if (lit > 0.3 && this.phase !== 'rise') scenePixel.glow(g, W / 2, gy - 14, 22, 10, '#ffbe5c', lit, [0.08, 0.08]);
-    }
+    const hop = this.phase === 'rise' && this.rise < 0.5 ? -Math.round(Math.sin((this.rise / 0.5) * Math.PI) * 3) : 0;
+    if (A.ch && gy - 32 < H && lit > 0.3 && this.phase !== 'rise') scenePixel.glow(g, W / 2, gy - 14, 22, 10, '#ffbe5c', lit, [0.08, 0.08]);
     const held = this.phase !== 'rise' && this.phase !== 'done';
-    // 끈 (잡고 있을 때)
-    if (held && A.ch) {
-      g.fillStyle = '#e9dcc0';
-      g.fillRect(W / 2 - 6, gy - 34, 1, 10);
-      g.fillRect(W / 2 + 5, gy - 34, 1, 10);
-    }
     drawSnow(g, this.flakes, W, H, t);
     // 내 풍등 (겹 캔버스에 두 배 해상도로)
     const K = this.hi ? Math.max(1, Math.round(this.hi.width / this.c.width)) : 1;
@@ -243,6 +236,16 @@ export class FlyScene {
     const lyScreen = (held ? gy - 36 : this.ly - cam) * K;
     const lx = (held ? W / 2 : this.lx) * K;
     hg.drawImage(spr, Math.round(lx - spr.width / 2), Math.round(lyScreen - spr.anchorY + 2 * K));
+    // 캐릭터는 맨 위 (풍등·쪽지보다 앞): 같은 겹 캔버스에 풍등 다음에 그린다
+    if (A.ch && gy - 32 < H) {
+      hg.imageSmoothingEnabled = false;
+      if (held) {
+        hg.fillStyle = '#e9dcc0';
+        hg.fillRect((W / 2 - 6) * K, (gy - 34) * K, K, 10 * K);
+        hg.fillRect((W / 2 + 5) * K, (gy - 34) * K, K, 10 * K);
+      }
+      hg.drawImage(A.ch, Math.round(W / 2 - 16) * K, (gy - 30 + hop) * K, A.ch.width * K, A.ch.height * K);
+    }
   }
 }
 
@@ -257,8 +260,9 @@ const hashStr = (str) => {
 export const SKY_SPAN = 3; // 밤하늘은 화면 세 칸 너비 — 양옆으로 밀어서 둘러본다
 
 export class SkyScene {
-  constructor(canvas, hi = null) {
+  constructor(canvas, hi = null, sky = null) {
     this.c = canvas;
+    this.sky = sky; // 배경만 고해상도로 그릴 뒤쪽 캔버스 (있으면)
     this.g = canvas.getContext('2d');
     this.hi = hi;
     this.items = [];
@@ -295,35 +299,55 @@ export class SkyScene {
   async setBackdrop(animal) {
     const { W, H, WW } = this;
     const A = await loadNightAssets(animal);
+    await horizonReady;
+    const gy = this.ground;
+    // 같은 그림을 두 벌: 도트 캔버스용(작게)과 뒤쪽 고해상도 캔버스용(K배, 마을 그림이 또렷하게)
+    const paint = (g) => {
+      g.imageSmoothingEnabled = false;
+      drawSkyBand(g, WW, H, 0, H * 1.05);
+      const gy = this.ground;
+      // 마을 그림처럼 눈 덮인 산 — 해가 진 뒤의 노을빛이 산 너머에 조금 남은 밤
+      drawHorizonGlow(g, WW, gy - Math.round(H * 0.06), Math.round(H * 0.42), [196, 118, 158], 0.36);
+      // 눈꽃마을 배경 그림 그대로 (밤빛) — 마을·공방 창밖과 같은 산
+      drawVillageHorizon(g, WW, gy + 2, Math.round(H * 0.4), { dark: 0.62 });
+      const tree = (img, x, yOff = 0, k = 1) => {
+        if (!img) return;
+        g.globalAlpha = k;
+        g.drawImage(img, Math.round(x), Math.round(gy - img.height + yOff));
+        g.globalAlpha = 1;
+      };
+      // 뒤쪽 작은 나무들을 고르게, 앞쪽 큰 나무는 무리 사이사이에
+      const tr = rng(77);
+      for (let x = 20; x < WW; x += 260 + tr() * 160) tree(tr() < 0.5 ? A.pine2 : A.plum2, x - 40, 5, 0.72); // 그림에 소나무가 있어 듬성듬성
+      const bigs = [0, 1]; // 큰 나무는 양 끝에만 (산이 보이게)
+      bigs.forEach((f, k) => {
+        const img = k % 2 ? A.plum : A.pine;
+        if (img) tree(img, f * WW - img.width * 0.5, 8);
+      });
+      g.fillStyle = '#d9e1f4';
+      g.fillRect(0, gy, WW, H - gy);
+      g.fillStyle = '#c4cee9';
+      const r = rng(31);
+      for (let i = 0; i < WW * 0.7; i++) g.fillRect(Math.floor(r() * WW), gy + 2 + Math.floor(r() * (H - gy)), 2 + Math.floor(r() * 5), 1);
+      g.fillStyle = '#eef2fd';
+      for (let x = 0; x < WW; x++) g.fillRect(x, gy + Math.round(Math.sin(x * 0.07) * 1.5), 1, 2);
+    };
     const c = document.createElement('canvas');
     c.width = WW;
     c.height = H;
-    const g = c.getContext('2d');
-    drawSkyBand(g, WW, H, 0, H * 1.05);
-    const gy = this.ground;
-    drawRidge(g, WW, gy - 26, 30, '#1c2647', '#b9c4e6', 7);
-    drawRidge(g, WW, gy - 12, 18, '#222e55', '#d2daf2', 11);
-    const tree = (img, x, yOff = 0, k = 1) => {
-      if (!img) return;
-      g.globalAlpha = k;
-      g.drawImage(img, Math.round(x), Math.round(gy - img.height + yOff));
-      g.globalAlpha = 1;
-    };
-    // 뒤쪽 작은 나무들을 고르게, 앞쪽 큰 나무는 무리 사이사이에
-    const tr = rng(77);
-    for (let x = 20; x < WW; x += 90 + tr() * 70) tree(tr() < 0.5 ? A.pine2 : A.plum2, x - 40, 5, 0.72);
-    const bigs = [0, 0.34, 0.66, 1];
-    bigs.forEach((f, k) => {
-      const img = k % 2 ? A.plum : A.pine;
-      if (img) tree(img, f * WW - img.width * 0.5, 8);
-    });
-    g.fillStyle = '#d9e1f4';
-    g.fillRect(0, gy, WW, H - gy);
-    g.fillStyle = '#c4cee9';
-    const r = rng(31);
-    for (let i = 0; i < WW * 0.7; i++) g.fillRect(Math.floor(r() * WW), gy + 2 + Math.floor(r() * (H - gy)), 2 + Math.floor(r() * 5), 1);
-    g.fillStyle = '#eef2fd';
-    for (let x = 0; x < WW; x++) g.fillRect(x, gy + Math.round(Math.sin(x * 0.07) * 1.5), 1, 2);
+    paint(c.getContext('2d'));
+    this.backdropHi = null;
+    if (this.sky) {
+      const K = Math.max(1, Math.round(this.sky.width / W));
+      const ch = document.createElement('canvas');
+      ch.width = WW * K;
+      ch.height = H * K;
+      const gh = ch.getContext('2d');
+      gh.scale(K, K);
+      paint(gh);
+      this.backdropHi = ch;
+      this.skyK = K;
+    }
     this.backdrop = c;
 
     // 구경하는 친구들: 화면 한 칸마다 무리 2~3개 (연인 2 · 가족 3 · 친구 2~4), 가운데 무리에 나
@@ -444,7 +468,14 @@ export class SkyScene {
   draw() {
     const { g, W, H, t } = this;
     const cam = Math.round(this.camX);
-    if (this.backdrop) g.drawImage(this.backdrop, -cam, 0);
+    if (this.backdropHi && this.sky) {
+      // 배경은 뒤 캔버스에 화면 해상도로, 도트 캔버스는 비워서 별·눈·친구들만
+      const sg = this.sky.getContext('2d');
+      sg.setTransform(1, 0, 0, 1, 0, 0);
+      sg.imageSmoothingEnabled = false;
+      sg.drawImage(this.backdropHi, -Math.round(this.camX * this.skyK), 0);
+      g.clearRect(0, 0, W, H);
+    } else if (this.backdrop) g.drawImage(this.backdrop, -cam, 0);
     else drawSkyBand(g, W, H, 0, H * 1.05);
     g.save();
     g.translate(-cam, 0);

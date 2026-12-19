@@ -2,12 +2,14 @@
 // 한지 텍스처(설계 좌표) 밖에 따로 그린다 → 저장된 풍등의 문양 위치는 그대로.
 // 모든 크기는 마을 도트 기준(풍등 한 단위 28칸)에서 정하고, 작은 그림(res<28)에서는 비율대로 줄인다.
 
+import { drawTagBody, tagExtra } from './tag.js';
+
 export const GOLD = { hi: [252, 228, 156], base: [232, 186, 100], mid: [204, 150, 74], lo: [158, 108, 54], dk: [116, 74, 40] };
 
 /** 장식이 들어갈 여백 (텍셀) — 위·아래·옆 */
-export function trimPad(res) {
+export function trimPad(res, tag = false) {
   const s = res / 28;
-  return { x: Math.round(10 * s) + 2, t: Math.round(11 * s) + 2, b: Math.round(25 * s) + 2 };
+  return { x: Math.round(10 * s) + 2, t: Math.round(11 * s) + 2, b: Math.max(Math.round(25 * s), tag ? tagExtra(res) + Math.round(4 * s) : 0) + 2 };
 }
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -317,5 +319,6 @@ export function drawTrim(out, W2, H2, g, o) {
   }
 
   const [bx, by] = bottomOf();
-  tassel(bx, by);
+  if (o.tag) o.tagRect = drawTagBody(put, bx - 0.5, Math.round(by), o.res); // 소원 쪽지 (술 대신)
+  else tassel(bx, by);
 }

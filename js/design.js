@@ -3,13 +3,13 @@
 //  papers: 면별 한지 색 번호(HANJI) 또는 -1(안 붙임)
 //  motifs: [{ id, k, x, y, z, r, c }]  앞면 텍스처 비율 위치 x(왼→오) y(위→아래), z=32칸 그림을 몇 배로(1~4), r=회전(도), c=색
 //  (뒷면은 앞면과 대칭이라 저장하지 않는다)
-//  text: { t, on, c, size, x, y, dir }  dir='h'|'v', size=0작게 1보통 2크게
+//  text: { t, on, c, size, x, y, dir, mode }  dir='h'|'v', size=0작게 1보통 2크게, mode='tag'(밑에 다는 쪽지)|'front'(예전: 정면 글씨)
 
 import { DEFAULT_SHAPE, geometry, SHAPE_BY_ID } from './shapes.js';
 import { HANJI, INK } from './palette.js';
 import { MOTIFS } from './motifs.js';
 
-export const LIMITS = { PHRASE: 24, MOTIFS: 40 };
+export const LIMITS = { PHRASE: 40, MOTIFS: 40 };
 
 export function newDesign(shape = DEFAULT_SHAPE) {
   const g = geometry(shape);
@@ -19,7 +19,7 @@ export function newDesign(shape = DEFAULT_SHAPE) {
     shape,
     papers: new Array(g.faceCount).fill(-1),
     motifs: [],
-    text: { t: '', on: true, c: 4, size: 1, x: (tb.x0 + tb.x1) / 2 / g.W, y: (tb.ty0 + tb.ty1) / 2 / g.H, dir: 'h' },
+    text: { t: '', on: true, c: 4, size: 1, x: (tb.x0 + tb.x1) / 2 / g.W, y: (tb.ty0 + tb.ty1) / 2 / g.H, dir: 'h', mode: 'tag' },
   };
 }
 
@@ -81,6 +81,7 @@ export function sanitizeDesign(raw) {
       x: old ? (tb.x0 + tb.x1) / 2 / g.W : clamp(num(t.x, 0.5), 0.05, 0.95),
       y: old ? (tb.ty0 + tb.ty1) / 2 / g.H : clamp(num(t.y, 0.5), 0.05, 0.95),
       dir: t.dir === 'v' ? 'v' : 'h',
+      mode: t.mode === 'tag' ? 'tag' : 'front', // tag = 풍등 밑 소원 쪽지 (예전 풍등은 정면 글씨)
     },
   };
 }
