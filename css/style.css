@@ -1799,10 +1799,22 @@ body {
   display: flex;
   gap: 4px;
 }
-.ico-row .mini.ico {
+.ico-row {
+  gap: 5px;
+}
+/* 이전·다음 버튼과 같은 모양·글자색(갈색), 완료는 '다음'처럼 노랑 */
+.ico-row .btn.ed {
   flex: 1;
   min-width: 0;
-  padding: 6px 0;
-  font-size: 18px;
-  line-height: 1;
+  min-height: 0;
+  height: 42px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--brown);
+  border-radius: 11px;
+}
+.ed-ico {
+  display: flex;
 }
