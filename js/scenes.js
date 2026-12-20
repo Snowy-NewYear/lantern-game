@@ -534,7 +534,8 @@ function dline(g, x0, y0, x1, y1, w, c) {
   for (let i = 0; i <= n; i++) R(g, Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), w, w, c);
 }
 
-/** 소원 적기 책상 위 문방구 (쪽지 양옆, baseY = 아래 판이 시작되는 높이쯤) */
+/** 소원 적기 책상 위 문방구 (쪽지 양옆, baseY = 아래 판이 시작되는 높이쯤)
+ *  왼쪽 물건은 x 4~37, 오른쪽 붓통은 x 104~120 (화면 폭 130 기준). 가운데 쪽지는 이 사이에 (app.js DESK_FREE) */
 function drawDeskProps(g, W, baseY) {
   const shadow = 'rgba(40,20,8,.28)';
   // ── 왼쪽 위: 한지 묶음 + 문진
@@ -560,10 +561,11 @@ function drawDeskProps(g, W, baseY) {
   R(g, bx + 6, by + 4, 4, 1, '#3a3f58'); // 먹물 반짝
   R(g, bx + 6, by + 10, 20, 6, '#24232a'); // 가는 면
   R(g, bx + 8, by + 11, 6, 1, '#4a4952');
-  dline(g, bx + 18, by + 9, bx + 34, by - 3, 3, '#1b1a1f'); // 먹 (비스듬히)
-  dline(g, bx + 26, by + 3, bx + 29, by + 1, 3, '#b8893e'); // 먹의 금 글씨 띠
-  for (const [dx, dy] of [[36, 14], [38, 18], [34, 21], [40, 11]]) P(g, bx + dx, by + dy, '#1d1c22');
-  R(g, bx + 37, by + 16, 2, 2, '#1d1c22');
+  // 먹과 먹물 자국은 벼루 폭(x 4~37) 안에: 가운데 쪽지 자리를 넓게 비운다
+  dline(g, bx + 16, by + 9, bx + 29, by - 2, 3, '#1b1a1f'); // 먹 (비스듬히)
+  dline(g, bx + 23, by + 3, bx + 26, by + 1, 3, '#b8893e'); // 먹의 금 글씨 띠
+  for (const [dx, dy] of [[6, 22], [10, 23], [27, 22], [31, 23]]) P(g, bx + dx, by + dy, '#1d1c22');
+  R(g, bx + 18, by + 22, 2, 2, '#1d1c22');
   // ── 오른쪽 아래: 청자 붓통 + 붓 셋
   const cx = 104;
   const cy = baseY - 24;

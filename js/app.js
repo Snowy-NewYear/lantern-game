@@ -12,7 +12,7 @@ import { onHorizon, drawDesk, drawPrep, drawPrepChar, drawPrepDoors, drawPrepLig
 import { tagFont } from './tag.js';
 import { checkText, checkMessage } from './filter.js';
 import { pickReflect, validReflect, phrasesFor } from './reflect.js';
-import { drawTagBody, tagTextCanvas } from './tag.js';
+import { TAG, drawTagBody, tagTextCanvas } from './tag.js';
 import { FlyScene, SkyScene } from './night.js';
 import * as store from './store.js';
 import { sfx, wind, setSound, startMusic, soundOn } from './audio.js';
@@ -1456,11 +1456,17 @@ function drawTagPreview() {
   const top = $('#steps').getBoundingClientRect().bottom + 2;
   const bottom = panel.getBoundingClientRect().top - 6;
   const avail = Math.max(60, bottom - top);
-  // 마을 도트 크기(L.P)로, 칸 수는 높이에 맞춘다
-  const res = Math.max(20, Math.min(44, Math.floor(avail / L.P / 2.05)));
+  // 마을 도트 크기(L.P)로, 쪽지가 빈 높이를 거의 채우게 키운다 (쪽지 16×36 + 끈 4 칸 기준)
+  //  폭은 가운데에서 왼쪽 문방구 끝(x 37)·오른쪽 붓통(x 104)까지 2칸씩 띄운 만큼 (scenes.js drawDeskProps)
+  const SW = L.vw / L.P; // 배경 폭(칸)
+  const half = Math.max(8, Math.min(SW / 2 - 39, 102 - SW / 2));
+  const sH = (avail / L.P - 6) / (TAG.h + TAG.cord);
+  const sW = (half * 2 - 2) / TAG.w;
+  const res = Math.max(20, Math.floor(Math.min(sH, sW) * 28));
   const s = res / 28;
-  const W = Math.round(26 * s);
-  const H = Math.round((6 + 46 + 2) * s) + 6;
+  const u = (n) => Math.max(1, Math.round(n * s));
+  const W = u(TAG.w) + 2;
+  const H = 3 + u(TAG.cord) + u(TAG.h) + 2;
   const img = new ImageData(W, H);
   const put = (x, y, c) => {
     if (x < 0 || y < 0 || x >= W || y >= H) return;
