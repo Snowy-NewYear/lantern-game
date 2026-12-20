@@ -31,7 +31,28 @@ export function changeShape(d, shape) {
   const allSame = old.length && old.every((p) => p === old[0]);
   const papers = new Array(g.faceCount).fill(-1).map((_, i) => (allSame ? old[0] : old[i % old.length] ?? -1));
   const tb = g.text;
-  return { ...d, shape, papers, text: { ...d.text, x: (tb.x0 + tb.x1) / 2 / g.W, y: (tb.ty0 + tb.ty1) / 2 / g.H } };
+  const { gradFaces, ...rest } = d; // 면별 물들임은 면 번호가 바뀌면 맞지 않는다
+  return { ...rest, shape, papers, text: { ...d.text, x: (tb.x0 + tb.x1) / 2 / g.W, y: (tb.ty0 + tb.ty1) / 2 / g.H } };
+}
+
+// NPC 풍등만 쓰는 값: grad(위→아래 물들인 한지, [위 rgb, 아래 rgb]) · gradFaces(면별 물들임) · gradPaper(물들임이 들어가는 한지 번호) · tassel(술 색 rgb)
+const rgb = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x)) ? v.map((x) => clamp(Math.round(x), 0, 255)) : null;
+const pair = (v) => (Array.isArray(v) && v.length === 2 && rgb(v[0]) && rgb(v[1]) ? [rgb(v[0]), rgb(v[1])] : null);
+function npcExtras(r, g) {
+  const o = {};
+  const gr = pair(r.grad);
+  if (gr) {
+    o.grad = gr;
+    if (Number.isInteger(r.gradPaper) && r.gradPaper >= 0 && r.gradPaper < HANJI.length) o.gradPaper = r.gradPaper;
+    if (r.gradFaces && typeof r.gradFaces === 'object') {
+      const gf = {};
+      for (const [f, v] of Object.entries(r.gradFaces)) if (+f >= 0 && +f < g.faceCount && pair(v)) gf[f] = pair(v);
+      if (Object.keys(gf).length) o.gradFaces = gf;
+    }
+  }
+  const ts = rgb(r.tassel);
+  if (ts) o.tassel = ts;
+  return o;
 }
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -73,6 +94,7 @@ export function sanitizeDesign(raw) {
     shape,
     papers,
     motifs,
+    ...npcExtras(r, g),
     text: {
       t: str(t.t, LIMITS.PHRASE),
       on: t.on !== false,

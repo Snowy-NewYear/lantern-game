@@ -20,7 +20,7 @@ import { askMusic, exitToVillage, playerAnimal, playerNick } from './village.js'
 import { textBox } from './skin.js';
 import { adminCheck, adminLantern, cheerLantern, cheerNpc, fetchCheers, fetchNpc, fetchNpcCheers, fetchReported, fetchSky, LIFE_MS, reportLantern, saveNpc, shareLantern } from './remote.js';
 import { NPC_DEFAULTS, npcList, resetLocalNpc, saveLocalNpc } from './npc.js';
-import { npcArt } from './npc-art.js';
+import { npcArt, npcDesign } from './npc-art.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
@@ -2304,13 +2304,14 @@ function startNpcAdmin() {
   });
 }
 
-/** NPC 풍등 디자인 고치기: 지금 디자인(없으면 새 풍등)을 만들기 화면에서 고친 뒤 [NPC 풍등으로 저장] */
+/** NPC 풍등 디자인 고치기: 지금 디자인을 그대로 불러와 만들기 화면에서 고친 뒤 [NPC 풍등으로 저장] */
 function editNpcDesign(key) {
   const n = currentNpc(key);
   S.npcEdit = key;
   S.editing = null;
   S.refly = null;
-  S.design = n.design ? sanitizeDesign(JSON.parse(JSON.stringify(n.design))) : newDesign();
+  // 고친 적 있으면 그 디자인, 없으면 지금 하늘에 뜬 기본 그림(npc-art.js)에서 시작해 일부만 고친다
+  S.design = sanitizeDesign(JSON.parse(JSON.stringify(n.design || npcDesign(key))));
   S.design.text = { ...S.design.text, t: '' };
   toast(`${n.name}의 풍등을 고쳐요 · 완성에서 저장`);
   go('shape');

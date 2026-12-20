@@ -97,6 +97,7 @@ export function npcDesign(key) {
     shape: L.shape,
     papers: new Array(g.faceCount).fill(L.paper),
     grad: L.grad,
+    gradPaper: L.paper,
     gradFaces: L.roof ? Object.fromEntries(g.faceBox.map((b, f) => [f, (b.ty0 + b.ty1) / 2 < g.H * 0.36 ? L.roof : null]).filter((e) => e[1])) : undefined,
     tassel: L.tassel,
     motifs: L.motifs,

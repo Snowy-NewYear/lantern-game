@@ -215,7 +215,7 @@ export class Skin {
 
     // ── 한지 레이어
     const grad = design.grad; // NPC 풍등: 위→아래로 물들인 한지
-    const pk = design.shape + res + design.papers.join(',') + (grad ? JSON.stringify(grad) + JSON.stringify(design.gradFaces || '') : '');
+    const pk = design.shape + res + design.papers.join(',') + (grad ? JSON.stringify(grad) + JSON.stringify(design.gradFaces || '') + design.gradPaper : '');
     if (pk !== this.paperKey) {
       this.paperKey = pk;
       const P = this.paperL;
@@ -230,7 +230,7 @@ export class Skin {
         const y = (i / W) | 0;
         const pat = HANJI[p].pattern;
         let [r, gg, b] = (pat && patternAt(pat, x, y, Math.max(0.6, (2 * res) / 92))) || HANJI_RGB[p];
-        const gr = (design.gradFaces && design.gradFaces[f]) || grad;
+        const gr = design.gradPaper == null || p === design.gradPaper ? (design.gradFaces && design.gradFaces[f]) || grad : null;
         if (gr) {
           // 4×4 순서 디더로 단계 사이를 섞는다
           const t = Math.max(0, Math.min(1, Math.floor((y / H) * 10 + ((((y & 3) * 4 + (x & 3)) * 7) % 16) / 16) / 10));
