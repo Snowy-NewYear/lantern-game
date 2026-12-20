@@ -2338,3 +2338,15 @@ body {
 .wish-pop {
   font-size: 21px;
 }
+
+/* 쪽지 글 거르기 안내 */
+.filter-warn {
+  margin: 6px 2px 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #b3261e;
+}
+.write.bad {
+  border-color: #b3261e !important;
+  box-shadow: 0 0 0 2px rgba(179, 38, 30, 0.15);
+}

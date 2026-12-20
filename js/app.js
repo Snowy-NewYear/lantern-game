@@ -10,6 +10,7 @@ import { LIMITS, changeShape, hasAnyPaper, newDesign, sanitizeDesign, uid } from
 import { LanternView, lanternSprite } from './view.js';
 import { onHorizon, drawDesk, drawPrep, drawPrepChar, drawPrepDoors, drawPrepLights, drawPrepRack, drawWindowSnow, drawWorkshop, makeFlakes, drawSkyBand, makeStars, drawStars, drawSnow, outsideView, prepSky, PREP_T } from './scenes.js';
 import { tagFont } from './tag.js';
+import { checkText, checkMessage } from './filter.js';
 import { pickReflect, validReflect, phrasesFor } from './reflect.js';
 import { drawTagBody, tagTextCanvas } from './tag.js';
 import { FlyScene, SkyScene } from './night.js';
@@ -1335,11 +1336,20 @@ function renderWish() {
       ),
     );
   const count = el('span', { class: 'count' }, `${[...t.t].length}/${LIMITS.PHRASE}`);
+  // 욕설·개인정보는 적는 동안 바로 알려 준다
+  const warn = el('div', { class: 'filter-warn', role: 'alert' });
+  const showWarn = (v) => {
+    const msg = checkMessage(checkText(v));
+    warn.textContent = msg;
+    warn.hidden = !msg;
+    input.classList.toggle('bad', !!msg);
+  };
   const input = el('input', { class: 'write', type: 'text', maxlength: String(LIMITS.PHRASE), value: t.t, enterkeyhint: 'done', 'aria-label': '쪽지에 남길 한마디' });
   let snapT = 0;
   const setText = (v, snap) => {
     commit((dd) => ((dd.text.t = v), (dd.text.on = true), (dd.text.mode = 'tag')), { snap });
     count.textContent = `${[...v].length}/${LIMITS.PHRASE}`;
+    showWarn(v);
     drawTagPreview();
   };
   input.addEventListener('input', () => {
@@ -1371,6 +1381,7 @@ function renderWish() {
     );
   body.append(
     el('div', { class: 'field' }, input),
+    warn,
     count,
     el('div', { class: 'label', style: { color: '#6d5a44' } }, '추천 문구'),
     chips,
@@ -1381,8 +1392,24 @@ function renderWish() {
     'div',
     { class: 'panel-foot' },
     el('button', { class: 'btn', on: { click: () => go('start') } }, '이전'),
-    el('button', { class: 'btn go', on: { click: () => (S.design.text.t.trim() ? go('shape') : toast('쪽지에 한마디를 남겨 주세요')) } }, '풍등 만들기'),
+    el(
+      'button',
+      {
+        class: 'btn go',
+        on: {
+          click: () => {
+            const v = S.design.text.t.trim();
+            if (!v) return toast('쪽지에 한마디를 남겨 주세요');
+            const r = checkText(v);
+            if (!r.ok) return (toast(checkMessage(r)), buzz([30, 40, 30]), input.focus());
+            go('shape');
+          },
+        },
+      },
+      '풍등 만들기',
+    ),
   );
+  showWarn(t.t);
   const keepScroll = panel.querySelector('.lbody')?.scrollTop || 0;
   panel.replaceChildren(letter, foot);
   body.scrollTop = keepScroll;
@@ -1727,7 +1754,8 @@ function launched() {
   if (!S.refly) addDaily(); // 새로 만든 풍등만 센다 ([다시 날리기]는 빼고)
   const rec = currentRecord(Date.now());
   store.upsertMine(rec);
-  // 모두의 밤하늘에 올린다 (서버가 없으면 이 기기에만)
+  // 모두의 밤하늘에 올린다 (서버가 없으면 이 기기에만). 욕설·개인정보가 든 쪽지는 올리지 않는다
+  if (checkText(rec.design?.text?.t || '').ok)
   shareLantern({ uid: deviceId(), design: rec.design, nick: playerNick(), animal: playerAnimal() }).then((sid) => {
     if (!sid) return;
     const mine = store.loadMine().find((x) => x.id === rec.id);

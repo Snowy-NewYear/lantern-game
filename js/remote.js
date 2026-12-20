@@ -2,6 +2,14 @@
 // 서버가 없거나 테이블이 아직 없으면 조용히 이 기기 풍등만 보여 준다.
 
 import { sanitizeDesign } from './design.js';
+import { maskText } from './filter.js';
+
+/** 다른 사람 풍등: 쪽지의 욕설·개인정보는 ○로 가린다 */
+function cleanDesign(raw) {
+  const d = sanitizeDesign(raw);
+  if (d.text?.t) d.text.t = maskText(d.text.t);
+  return d;
+}
 
 const CFG = {
   url: 'https://ulwiijcxonluotopyzaj.supabase.co', // 눈꽃마을·윷놀이와 같은 프로젝트
@@ -101,7 +109,7 @@ export async function fetchSky(limit = 60) {
       uid: clean(r.uid, 24),
       nick: clean(r.nick, 10) || '눈꽃 친구',
       animal: clean(r.animal, 10),
-      design: sanitizeDesign(r.design),
+      design: cleanDesign(r.design),
       flown: Date.parse(r.created_at) || Date.now(),
     }));
   } catch {
