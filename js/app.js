@@ -18,7 +18,7 @@ import * as store from './store.js';
 import { sfx, wind, setSound, startMusic, soundOn } from './audio.js';
 import { askMusic, exitToVillage, playerAnimal, playerNick } from './village.js';
 import { textBox } from './skin.js';
-import { adminCheck, cheerLantern, fetchCheers, fetchNpc, fetchSky, LIFE_MS, saveNpc, shareLantern } from './remote.js';
+import { adminCheck, adminLantern, cheerLantern, cheerNpc, fetchCheers, fetchNpc, fetchNpcCheers, fetchReported, fetchSky, LIFE_MS, reportLantern, saveNpc, shareLantern } from './remote.js';
 import { NPC_DEFAULTS, npcList, resetLocalNpc, saveLocalNpc } from './npc.js';
 import { npcArt } from './npc-art.js';
 
@@ -402,6 +402,7 @@ function go(screen, opts = {}) {
   prepTimers = [];
   $('#prepmsg')?.remove();
   $('#sheet').hidden = true;
+  if (S.npcEdit && !['shape', 'paper', 'decor', 'done', 'wish'].includes(screen)) S.npcEdit = null;
   S.screen = screen;
   app.dataset.screen = screen;
   if (STEPS.includes(screen)) {
@@ -1253,6 +1254,39 @@ function sparks(x, y, n = 8) {
 // ── 완성
 function trayDone() {
   tray.className = 'tray';
+  if (S.npcEdit) {
+    const key = S.npcEdit;
+    const n = currentNpc(key);
+    tray.replaceChildren(
+      el(
+        'div',
+        { class: 'tray-inner' },
+        el('div', { class: 'label', style: { textAlign: 'center' } }, `${n?.name || '마을 사람'}의 풍등을 고치는 중이에요`),
+        el(
+          'div',
+          { class: 'row' },
+          el('button', { class: 'btn grow', on: { click: () => go('decor') } }, '다시 꾸미기'),
+          el(
+            'button',
+            {
+              class: 'btn go grow',
+              on: {
+                click: async () => {
+                  const d = sanitizeDesign(JSON.parse(JSON.stringify(S.design)));
+                  d.text = { ...d.text, t: '' };
+                  await storeNpc(key, { design: d });
+                  S.npcEdit = null;
+                  go('npcadmin');
+                },
+              },
+            },
+            'NPC 풍등으로 저장',
+          ),
+        ),
+      ),
+    );
+    return;
+  }
   tray.replaceChildren(
     el(
       'div',
@@ -1808,10 +1842,12 @@ function startSky() {
   const mineItems = flown.slice(0, 20).map((r) => ({ key: r.id, design: r.design, mine: r.id === S.justFlown, local: { ...r, nick, me: true } }));
   // 마을 사람(NPC) 풍등은 늘 떠 있다 (심부름 전/후에 따라 소원이 바뀐다)
   let npcItems = [];
-  const setNpc = (ov) => (npcItems = npcList(ov).map((n) => ({ key: `npc_${n.key}`, art: n.key, design: DEMO, local: { npc: true, art: n.key, nick: n.name, key: n.key, design: DEMO, wish: n.wish, done: n.done } })));
+  const setNpc = (ov) => (npcItems = npcList(ov).map((n) => ({ key: `npc_${n.key}`, art: n.design ? null : n.key, design: n.design || DEMO, local: { npc: true, art: n.design ? null : n.key, nick: n.name, key: n.key, design: n.design || DEMO, wish: n.wish, done: n.done } })));
   setNpc({});
   let othersNow = [];
   const show = (others) => {
+    const reported = reportedSet();
+    others = others.filter((r) => !reported.has(r.key));
     othersNow = others;
     // 방금 날린 내 풍등 → 마을 사람 풍등 → 나머지(내 풍등·다른 사람) 순으로 최대 30개
     const just = mineItems.filter((x) => x.mine);
@@ -1821,6 +1857,7 @@ function startSky() {
     status.textContent = items.length ? `${items.length}개의 소원이 떠 있어요 · 옆으로 밀어 둘러보기` : '지금 떠 있는 풍등이 없어요 · 옆으로 밀어 둘러보기';
   };
   show([]);
+  S.onReported = (key) => show(othersNow.filter((r) => r.key !== key));
   const me = deviceId();
   fetchNpc().then((ov) => {
     if (scene !== sk || !Object.keys(ov).length) return;
@@ -1906,8 +1943,10 @@ function openSheet(r) {
   const info2 = r.npc ? [el('span', { class: 'life' }, r.done ? '심부름을 도와준 뒤의 소원' : '지금 품고 있는 소원')] : [shapeNameOf(d.shape), el('br'), r.flown ? dateText(r.flown) : '보관 중', r.flown ? el('br') : '', r.flown ? el('span', { class: 'life' }, lifeText(r.flown)) : ''];
   letter.append(el('div', { class: 'sheet-top' }, cv, el('div', {}, who, el('h3', {}, phrase), el('p', {}, ...info2))));
   if (r.npc && S.admin) letter.append(el('div', { class: 'cheer-row' }, el('button', { class: 'btn sm', on: { click: () => (close(), go('npcadmin')) } }, '관리자: 이 풍등 고치기')));
-  // 응원(불꽃): 다른 사람 풍등에는 보내기, 내 풍등에는 받은 수
-  if (r.flown && !r.npc && (r.sid || !r.me)) letter.append(cheerRow(r));
+  // 응원(불꽃): 다른 사람·마을 사람 풍등에는 보내기, 내 풍등에는 받은 수
+  if (r.npc || (r.flown && (r.sid || !r.me))) letter.append(cheerRow(r));
+  // 신고: 다른 사람 풍등에만
+  if (!r.npc && !r.me && r.flown) letter.append(el('div', { class: 'report-row' }, el('button', { class: 'link-btn report-btn', on: { click: () => openReport(r, close) } }, '이 풍등 신고하기')));
   const foot = el('div', { class: 'sheet-foot' }, el('button', { class: 'btn navy sm', on: { click: close } }, '닫기'));
   letter.append(foot, plumMark());
   sheet.replaceChildren(letter);
@@ -1967,11 +2006,12 @@ function markCheered(key) {
   } catch {}
 }
 function cheerRow(r) {
-  const key = r.sid ? `s${r.sid}` : r.key || r.id;
+  const key = r.npc ? `npc_${r.key}` : r.sid ? `s${r.sid}` : r.key || r.id;
   const count = el('b', { class: 'cheer-n' }, '…');
   let n = 0;
   const setN = (v) => ((n = v), (count.textContent = String(v)));
-  if (r.sid) fetchCheers([r.sid]).then((m) => setN(m[r.sid] || 0));
+  if (r.npc) fetchNpcCheers().then((m) => setN((m[r.key] || 0) + (cheeredSet().has(key) && !m[r.key] ? 1 : 0)));
+  else if (r.sid) fetchCheers([r.sid]).then((m) => setN(m[r.sid] || 0));
   else setN(0);
   if (r.me) return el('div', { class: 'cheer-row mine' }, flameIcon(), el('span', {}, '받은 응원'), count);
   const done = cheeredSet().has(key);
@@ -1992,9 +2032,63 @@ function cheerRow(r) {
       app.append(sp);
       setTimeout(() => sp.remove(), 1200);
     }
-    if (r.sid) cheerLantern(r.sid, deviceId());
+    if (r.npc) cheerNpc(r.key, deviceId());
+    else if (r.sid) cheerLantern(r.sid, deviceId());
   };
   return el('div', { class: 'cheer-row' }, btn);
+}
+
+// ── 신고
+const REPORT_REASONS = ['욕설·비속어', '개인정보', '불쾌한 내용', '기타'];
+const reportedSet = () => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem('sv_lamp_reported') || '[]'));
+  } catch {
+    return new Set();
+  }
+};
+function markReported(key) {
+  const set = reportedSet();
+  set.add(key);
+  try {
+    localStorage.setItem('sv_lamp_reported', JSON.stringify([...set].slice(-500)));
+  } catch {}
+}
+function openReport(r, closeSheet) {
+  const key = r.key || (r.sid ? `s${r.sid}` : '');
+  let pick = '';
+  const send = el('button', { class: 'btn go' }, '신고하기');
+  send.disabled = true;
+  const opts = REPORT_REASONS.map((t) => {
+    const b = el('button', { class: 'chip report-opt' }, t);
+    b.onclick = () => {
+      pick = t;
+      opts.forEach((x) => x.classList.toggle('on', x === b));
+      send.disabled = false;
+      sfx.tap();
+    };
+    return b;
+  });
+  send.onclick = async () => {
+    if (!pick) return;
+    send.disabled = true;
+    markReported(key);
+    if (r.sid) await reportLantern(r.sid, deviceId(), pick);
+    closeOverlay();
+    closeSheet();
+    S.onReported?.(key);
+    toast('신고했어요. 이 풍등은 이제 보이지 않아요');
+  };
+  overlay(
+    el(
+      'div',
+      { class: 'v-card' },
+      el('h2', { class: 'card-title' }, '풍등 신고하기'),
+      el('p', { class: 'admin-msg' }, '어떤 점이 문제인가요? 신고한 풍등은 내 밤하늘에서 바로 사라지고, 신고가 많이 쌓이면 모두의 밤하늘에서 내려가요.'),
+      el('div', { class: 'chips report-opts' }, ...opts),
+      el('div', { class: 'card-actions' }, send, el('button', { class: 'btn', on: { click: () => (sfx.tap(), closeOverlay()) } }, '취소')),
+    ),
+  );
 }
 
 const dateText = (t) => {
@@ -2182,8 +2276,9 @@ function startNpcAdmin() {
   const draw = () => {
     if (S.screen !== 'npcadmin') return;
     const note = el('div', { class: 'npc-note' }, S.admin?.online ? '고친 내용은 모든 사람의 밤하늘에 보여요.' : '서버에 연결되지 않았어요 · 이 기기에서만 바뀌어요.');
+    const repBtn = el('button', { class: 'btn go report-admin-btn', on: { click: () => openReportedList() } }, '신고된 풍등 모아 보기 (3개 이상)');
     const cards = npcList(npcOverrides).map((n) => {
-      const spr = fitSprite((S0, px) => npcArt(n.key, Math.round(S0 * 2.3), { px }), 56, 60, 1);
+      const spr = fitSprite((S0, px) => (n.design ? lanternSprite(n.design, { S: S0, px, light: 1, pad: 0 }) : npcArt(n.key, Math.round(S0 * 2.3), { px })), 56, 60, 1);
       const cv = el('canvas');
       cv.width = 56;
       cv.height = 60;
@@ -2196,10 +2291,16 @@ function startNpcAdmin() {
         { class: 'npc-card' },
         cv,
         el('div', { class: 'npc-info' }, el('b', {}, n.name, el('em', { class: 'npc-tag' }, n.done ? '심부름 후' : '심부름 전')), el('span', {}, n.wish)),
-        el('div', { class: 'npc-btns' }, el('button', { class: 'btn sm', on: { click: () => editNpcText(n.key) } }, '소원 고치기')),
+        el(
+          'div',
+          { class: 'npc-btns' },
+          el('button', { class: 'btn sm', on: { click: () => editNpcText(n.key) } }, '소원 고치기'),
+          el('button', { class: 'btn sm', on: { click: () => editNpcDesign(n.key) } }, '디자인 고치기'),
+          n.design ? el('button', { class: 'btn sm', on: { click: () => resetNpcDesign(n.key) } }, '처음 그림으로') : null,
+        ),
       );
     });
-    grid.replaceChildren(note, ...cards);
+    grid.replaceChildren(note, repBtn, ...cards);
   };
   draw();
   fetchNpc().then((ov) => {
@@ -2208,9 +2309,63 @@ function startNpcAdmin() {
   });
 }
 
+/** NPC 풍등 디자인 고치기: 지금 디자인(없으면 새 풍등)을 만들기 화면에서 고친 뒤 [NPC 풍등으로 저장] */
+function editNpcDesign(key) {
+  const n = currentNpc(key);
+  S.npcEdit = key;
+  S.editing = null;
+  S.refly = null;
+  S.design = n.design ? sanitizeDesign(JSON.parse(JSON.stringify(n.design))) : newDesign();
+  S.design.text = { ...S.design.text, t: '' };
+  toast(`${n.name}의 풍등을 고쳐요 · 완성에서 저장`);
+  go('shape');
+}
+async function resetNpcDesign(key) {
+  await storeNpc(key, { design: null });
+  go('npcadmin');
+}
+
+/** 관리자: 신고 3개 이상 풍등 모아 보기 → 내리기 / 문제없음 */
+async function openReportedList() {
+  const list = el('div', { class: 'reported-list' }, el('p', { class: 'admin-msg' }, '불러오는 중…'));
+  overlay(el('div', { class: 'v-card reported-card' }, el('h2', { class: 'card-title' }, '신고된 풍등'), list, el('div', { class: 'card-actions' }, el('button', { class: 'btn', on: { click: () => (sfx.tap(), closeOverlay()) } }, '닫기'))));
+  const rows = S.admin?.online ? await fetchReported(S.admin.code) : null;
+  if (!rows) return list.replaceChildren(el('p', { class: 'admin-msg' }, '서버에 연결되어 있어야 볼 수 있어요. (서버 설정 SQL과 docs/supabase_reports.sql을 실행했는지 확인해 주세요)'));
+  if (!rows.length) return list.replaceChildren(el('p', { class: 'admin-msg' }, '신고가 3개 이상 쌓인 풍등이 없어요.'));
+  const item = (r) => {
+    const spr = fitSprite((S0, px) => lanternSprite(r.design, { S: S0, px, light: 1, pad: 0 }), 48, 54, 1);
+    const cv = el('canvas');
+    cv.width = 48;
+    cv.height = 54;
+    const g = cv.getContext('2d');
+    const sc = Math.min(1, 48 / spr.width, 54 / spr.height);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(spr, Math.round((48 - spr.width * sc) / 2), Math.round((54 - spr.height * sc) / 2), spr.width * sc, spr.height * sc);
+    const row = el('div', { class: 'reported-item' });
+    const act = async (action) => {
+      const ok = await adminLantern(S.admin.code, r.sid, action);
+      toast(ok ? (action === 'delete' ? '풍등을 내렸어요' : '신고를 지웠어요') : '처리하지 못했어요');
+      if (ok) row.remove();
+    };
+    row.append(
+      cv,
+      el(
+        'div',
+        { class: 'npc-info' },
+        el('b', {}, r.nick, el('em', { class: `npc-tag${r.reports >= 10 ? ' down' : ''}` }, r.reports >= 10 ? `신고 ${r.reports} · 내려감` : `신고 ${r.reports}`)),
+        el('span', {}, r.design.text?.t ? `“${r.design.text.t}”` : '(쪽지 없음)'),
+        el('span', { class: 'reasons' }, r.reasons),
+      ),
+      el('div', { class: 'npc-btns' }, el('button', { class: 'btn sm go', on: { click: () => act('delete') } }, '내리기'), el('button', { class: 'btn sm', on: { click: () => act('clear') } }, '문제없음')),
+    );
+    return row;
+  };
+  list.replaceChildren(...rows.map(item));
+}
+
 async function storeNpc(key, patch) {
   const cur = currentNpc(key);
-  const data = { before: cur.before, after: cur.after, ...patch };
+  const data = { before: cur.before, after: cur.after, design: cur.design || null, ...patch };
   saveLocalNpc(key, data);
   npcOverrides = { ...npcOverrides, [key]: data };
   if (S.admin?.online) {

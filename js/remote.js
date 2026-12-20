@@ -158,3 +158,76 @@ export async function saveNpc(code, key, data) {
     return false;
   }
 }
+
+// ── 신고 · NPC 응원
+
+/** 신고 — 한 사람이 한 풍등에 한 번. 반환 true(보냄·이미 보냄)/false */
+export async function reportLantern(sid, uid, reason) {
+  const c = await withTimeout(client(), 6000);
+  if (!c || !sid) return false;
+  try {
+    const res = await withTimeout(c.from('sv_lantern_reports').insert({ lantern_id: sid, uid: clean(uid, 24), reason: clean(reason, 20) }), 8000);
+    return !!res && (!res.error || res.error.code === '23505');
+  } catch {
+    return false;
+  }
+}
+
+/** 관리자: 신고 3개 이상 풍등 → [{ sid, nick, design, flown, reports, reasons }] 또는 null(서버 없음·실패) */
+export async function fetchReported(code) {
+  const c = await withTimeout(client(), 6000);
+  if (!c) return null;
+  try {
+    const res = await withTimeout(c.rpc('sv_admin_reported', { p_code: String(code || '') }), 8000);
+    if (!res || res.error || !Array.isArray(res.data)) return null;
+    return res.data.map((r) => ({
+      sid: Number(r.id),
+      nick: clean(r.nick, 10) || '눈꽃 친구',
+      design: sanitizeDesign(r.design),
+      flown: Date.parse(r.created_at) || Date.now(),
+      reports: Number(r.report_count) || 0,
+      reasons: clean(r.reasons, 120),
+    }));
+  } catch {
+    return null;
+  }
+}
+
+/** 관리자: 'delete'(내리기) | 'clear'(문제없음, 신고 지우기). 반환 true/false */
+export async function adminLantern(code, sid, action) {
+  const c = await withTimeout(client(), 6000);
+  if (!c) return false;
+  try {
+    const res = await withTimeout(c.rpc('sv_admin_lantern', { p_code: String(code || ''), p_id: sid, p_action: action }), 8000);
+    return !!res && !res.error && res.data === true;
+  } catch {
+    return false;
+  }
+}
+
+/** NPC 풍등 응원 보내기 */
+export async function cheerNpc(key, uid) {
+  const c = await withTimeout(client(), 6000);
+  if (!c) return false;
+  try {
+    const res = await withTimeout(c.from('sv_npc_cheers').insert({ npc_key: key, uid: clean(uid, 24) }), 8000);
+    return !!res && (!res.error || res.error.code === '23505');
+  } catch {
+    return false;
+  }
+}
+
+/** NPC 풍등 응원 수 → { key: n } */
+export async function fetchNpcCheers() {
+  const c = await withTimeout(client(), 6000);
+  if (!c) return {};
+  try {
+    const res = await withTimeout(c.from('sv_npc_cheers').select('npc_key').limit(5000), 8000);
+    if (!res || res.error || !Array.isArray(res.data)) return {};
+    const out = {};
+    for (const r of res.data) out[r.npc_key] = (out[r.npc_key] || 0) + 1;
+    return out;
+  } catch {
+    return {};
+  }
+}

@@ -4,6 +4,8 @@
 /**
  * 10명: 소원 문구(전/후) · 심부름 완료 확인(마을 저장 키). 풍등 그림은 npc-art.js (직접 그린 그림)
  */
+import { sanitizeDesign } from './design.js';
+
 export const NPC_DEFAULTS = [
   {
     key: 'monkey',
@@ -111,7 +113,17 @@ export function npcList(overrides = {}) {
     })();
     const before = o.before || n.before;
     const after = o.after || n.after;
-    return { key: n.key, name: n.name, before, after, done, wish: done ? after : before };
+    // 관리자가 디자인을 고쳤으면 그 풍등(쪽지 없이), 아니면 직접 그린 그림(npc-art.js)
+    let design = null;
+    if (o.design && typeof o.design === 'object') {
+      try {
+        design = sanitizeDesign(o.design);
+        design.text = { ...design.text, t: '' };
+      } catch {
+        design = null;
+      }
+    }
+    return { key: n.key, name: n.name, before, after, done, wish: done ? after : before, design };
   });
 }
 

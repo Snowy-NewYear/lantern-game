@@ -2350,3 +2350,55 @@ body {
   border-color: #b3261e !important;
   box-shadow: 0 0 0 2px rgba(179, 38, 30, 0.15);
 }
+
+/* 신고 */
+.report-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+.report-btn {
+  font-size: 12.5px;
+  color: #9a5a4c;
+  text-decoration: underline;
+}
+.report-opts {
+  margin: 10px 0 4px;
+}
+.report-opt.on {
+  background: var(--plq);
+  color: var(--plq-text);
+  border-color: var(--plq-edge);
+}
+.report-admin-btn {
+  width: 100%;
+  margin: 4px 0 10px;
+}
+.reported-card {
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+}
+.reported-list {
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+}
+.reported-item {
+  display: grid;
+  grid-template-columns: 48px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.6);
+}
+.reported-item .reasons {
+  font-size: 11.5px;
+  color: #8a7560;
+}
+.npc-tag.down {
+  background: #b3261e;
+  color: #fff;
+}
