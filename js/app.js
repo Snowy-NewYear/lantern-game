@@ -1493,11 +1493,6 @@ function drawTagPreview() {
   if (tc) {
     g.imageSmoothingEnabled = true;
     g.drawImage(tc, r.x * k, r.y * k, tc.width / 2, tc.height / 2);
-  } else {
-    g.fillStyle = 'rgba(120,96,80,.45)';
-    g.font = `600 ${Math.round(11 * k * s * 0.6)}px SnowText, sans-serif`;
-    g.textAlign = 'center';
-    g.fillText('한마디', (r.x + r.w / 2) * k, (r.y + r.h / 2) * k);
   }
   box.style.top = `${top}px`;
   box.style.height = `${bottom - top}px`;
