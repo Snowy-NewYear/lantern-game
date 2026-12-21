@@ -2402,3 +2402,9 @@ body {
   background: #b3261e;
   color: #fff;
 }
+
+/* 손님 안내 (밤하늘): 손님으로 날린 풍등은 서버에 올리지 않아 나만 본다 */
+.guest-note {
+  font-size: 11px;
+  opacity: 0.9;
+}

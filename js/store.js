@@ -65,6 +65,9 @@ export function loadMine() {
       design: sanitizeDesign(r.design),
       made: Number(r.made) || Date.now(),
       flown: Number(r.flown) || 0,
+      shared: r.shared ? 1 : 0, // 모두의 밤하늘에 올라감
+      sid: Number(r.sid) || 0, // 서버 번호
+      guest: r.guest ? 1 : 0, // 손님일 때 날림 (올리지 않음)
     }));
 }
 export function saveMine(list) {

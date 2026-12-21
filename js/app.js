@@ -18,7 +18,7 @@ import * as store from './store.js';
 import { sfx, wind, setSound, startMusic, soundOn } from './audio.js';
 import { askMusic, exitToVillage, playerAnimal, playerNick } from './village.js';
 import { textBox } from './skin.js';
-import { adminCheck, adminLantern, cheerLantern, cheerNpc, fetchCheers, fetchNpc, fetchNpcCheers, fetchReported, fetchSky, LIFE_MS, reportLantern, saveNpc, shareLantern } from './remote.js';
+import { adminCheck, adminLantern, cheerLantern, cheerNpc, fetchCheers, fetchNpc, fetchNpcCheers, fetchReported, fetchSky, isLoggedIn, LIFE_MS, reportLantern, saveNpc, shareLantern } from './remote.js';
 import { NPC_DEFAULTS, npcList, resetLocalNpc, saveLocalNpc } from './npc.js';
 import { npcArt, npcDesign } from './npc-art.js';
 
@@ -396,7 +396,7 @@ function go(screen, opts = {}) {
     scene = null;
     wind(false);
   }
-  for (const id of ['#flyui', '#skyui', '#skystatus', '#boxgrid', '#boxbar', '#npcgrid', '#reflect', '#tagprev']) $(id)?.remove();
+  for (const id of ['#flyui', '#skyui', '#skystatus', '#guestnote', '#boxgrid', '#boxbar', '#npcgrid', '#reflect', '#tagprev']) $(id)?.remove();
   clearTimeout(prepTimer);
   prepTimers.forEach(clearTimeout);
   prepTimers = [];
@@ -1789,13 +1789,9 @@ function launched() {
   if (!S.refly) addDaily(); // 새로 만든 풍등만 센다 ([다시 날리기]는 빼고)
   const rec = currentRecord(Date.now());
   store.upsertMine(rec);
-  // 모두의 밤하늘에 올린다 (서버가 없으면 이 기기에만). 욕설·개인정보가 든 쪽지는 올리지 않는다
-  if (checkText(rec.design?.text?.t || '').ok)
-  shareLantern({ uid: deviceId(), design: rec.design, nick: playerNick(), animal: playerAnimal() }).then((sid) => {
-    if (!sid) return;
-    const mine = store.loadMine().find((x) => x.id === rec.id);
-    if (mine) store.upsertMine({ ...mine, shared: 1, sid });
-  });
+  // 모두의 밤하늘에 올린다 — 마을에 로그인한 사람만. 손님 풍등은 이 기기에만 (그 손님만 본다).
+  // 욕설·개인정보가 든 쪽지는 올리지 않는다
+  if (checkText(rec.design?.text?.t || '').ok) uploadMine(rec);
   S.refly = null;
   store.clearDraft();
   S.draft = null;
@@ -1805,6 +1801,29 @@ function launched() {
 }
 
 // ───────────────────────── 소원의 밤하늘 (모두의 풍등 + 마을 사람들 풍등) ─────────────────────────
+
+/** 내 풍등 하나를 모두의 밤하늘에 올린다. 손님이면 guest 표시만 남기고 올리지 않는다 */
+async function uploadMine(rec) {
+  if (!(await isLoggedIn())) {
+    const m = store.loadMine().find((x) => x.id === rec.id);
+    if (m && !m.shared) store.upsertMine({ ...m, guest: 1 });
+    return 0;
+  }
+  const sid = await shareLantern({ uid: deviceId(), design: rec.design, nick: playerNick(), animal: playerAnimal() });
+  if (!sid) return 0;
+  const mine = store.loadMine().find((x) => x.id === rec.id);
+  if (mine) store.upsertMine({ ...mine, shared: 1, sid, guest: 0 });
+  return sid;
+}
+
+/** 로그인한 사람: 아직 못 올라간 오늘 풍등(서버 권한 문제 등으로 실패한 것)을 다시 올린다. 손님일 때 날린 풍등은 빼고 */
+async function retryUploads() {
+  if (!(await isLoggedIn())) return 0;
+  const todo = store.loadMine().filter((r) => r.flown && Date.now() - r.flown < LIFE_MS && !r.shared && !r.guest && checkText(r.design?.text?.t || '').ok);
+  let n = 0;
+  for (const r of todo.slice(0, 10)) if (await uploadMine(r)) n++;
+  return n;
+}
 
 function deviceId() {
   try {
@@ -1865,10 +1884,20 @@ function startSky() {
     setNpc(ov);
     show(othersNow);
   });
-  fetchSky(120).then((rows) => {
-    if (scene !== sk) return;
-    const others = rows.filter((r) => r.uid !== me);
-    if (others.length) show(others);
+  // 로그인했으면 못 올라간 내 풍등을 먼저 다시 올린 뒤 모두의 풍등을 받아 온다. 손님이면 내 풍등은 나만 본다고 알려 준다
+  retryUploads()
+    .catch(() => 0)
+    .then(() => fetchSky(120))
+    .then((rows) => {
+      if (scene !== sk) return;
+      const others = rows.filter((r) => r.uid !== me);
+      if (others.length) show(others);
+    });
+  isLoggedIn().then((on) => {
+    if (on || scene !== sk || !mineItems.length) return;
+    const note = el('div', { class: 'status guest-note', style: { top: `calc(${$('#top').getBoundingClientRect().bottom + 34}px)` } }, '손님 풍등은 나만 볼 수 있어요');
+    note.id = 'guestnote';
+    status.after(note);
   });
   S.justFlown = null;
 }

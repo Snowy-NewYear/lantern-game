@@ -53,11 +53,31 @@ function client() {
 const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
 const clean = (s, n) => String(s || '').replace(/[<>&"'`\u0000-\u001f]/g, '').slice(0, n);
 
+/** 마을에 로그인한 사람인가 (손님이면 false).
+ *  마을의 로그인 모드 sv_auth.mode === 'save' 이고, 빌려 쓴 마을 클라이언트에 로그인 세션이 있어야 한다.
+ *  손님 풍등은 서버에 올리지 않아 그 손님 기기에서만 보인다 (수정 요청 2026-12-21). */
+export async function isLoggedIn() {
+  let a = null;
+  try {
+    a = JSON.parse(localStorage.getItem('sv_auth') || 'null');
+  } catch {}
+  if (!a || a.mode !== 'save') return false;
+  const c = await withTimeout(client(), 6000);
+  if (!c || !c.auth) return false;
+  try {
+    const res = await withTimeout(c.auth.getSession(), 6000);
+    return !!res?.data?.session;
+  } catch {
+    return false;
+  }
+}
+
 /** 풍등이 하늘에 떠 있는 시간 (하루). 지나면 내려온다 */
 export const LIFE_MS = 24 * 60 * 60 * 1000;
 
-/** 날린 풍등 올리기. 반환: 서버 번호(id) 또는 0 */
+/** 날린 풍등 올리기 (로그인한 사람만). 반환: 서버 번호(id) 또는 0 */
 export async function shareLantern({ uid, design, nick, animal }) {
+  if (!(await isLoggedIn())) return 0;
   const c = await withTimeout(client(), 6000);
   if (!c) return 0;
   try {
