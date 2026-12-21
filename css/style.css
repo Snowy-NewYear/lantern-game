@@ -2408,3 +2408,21 @@ body {
   font-size: 11px;
   opacity: 0.9;
 }
+
+/* 풍등 쪽지의 응원 줄 (2026-12-21): 불꽃 아이콘이 쪽지 왼쪽 끝에 붙어 잘리던 것 고침.
+   예전 .cheer-n의 margin-right:auto 가 줄을 왼쪽 끝으로 밀어서 생겼다 → 쪽지 안쪽 여백(16px)에 맞춘다 */
+.cheer-row {
+  padding: 0 16px;
+  box-sizing: border-box;
+}
+.cheer-row.mine {
+  justify-content: flex-start;
+  padding-left: 18px;
+}
+.cheer-row .cheer-n {
+  margin-right: 0;
+}
+.cheer-row .flame-ico {
+  flex: none;
+  overflow: visible;
+}
