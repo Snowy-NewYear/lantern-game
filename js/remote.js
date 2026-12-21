@@ -2,7 +2,10 @@
 // 서버가 없거나 테이블이 아직 없으면 조용히 이 기기 풍등만 보여 준다.
 
 import { sanitizeDesign } from './design.js';
-import { maskText } from './filter.js';
+import { checkText, maskText } from './filter.js';
+
+/** 닉네임도 쪽지와 같은 규칙: 걸리면 '눈꽃 친구'로 보인다 */
+const safeNick = (n) => (n && checkText(n).ok ? n : '눈꽃 친구');
 
 /** 다른 사람 풍등: 쪽지의 욕설·개인정보는 ○로 가린다 */
 function cleanDesign(raw) {
@@ -81,7 +84,7 @@ export async function shareLantern({ uid, design, nick, animal }) {
   const c = await withTimeout(client(), 6000);
   if (!c) return 0;
   try {
-    const res = await withTimeout(c.from(CFG.table).insert({ uid: clean(uid, 24), nick: clean(nick, 10) || '눈꽃 친구', animal: clean(animal, 10), design }).select('id').single(), 8000);
+    const res = await withTimeout(c.from(CFG.table).insert({ uid: clean(uid, 24), nick: safeNick(clean(nick, 10)), animal: clean(animal, 10), design }).select('id').single(), 8000);
     return res && !res.error && res.data ? Number(res.data.id) || 0 : 0;
   } catch {
     return 0;
@@ -127,7 +130,7 @@ export async function fetchSky(limit = 60) {
       key: `s${r.id}`,
       sid: Number(r.id),
       uid: clean(r.uid, 24),
-      nick: clean(r.nick, 10) || '눈꽃 친구',
+      nick: safeNick(clean(r.nick, 10)),
       animal: clean(r.animal, 10),
       design: cleanDesign(r.design),
       flown: Date.parse(r.created_at) || Date.now(),
