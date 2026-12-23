@@ -646,8 +646,8 @@ export function geometry(id, res = TEX_S, split = false) {
         if (face[i] >= 0) rib[i] = 2;
       }
   }
-  // 뒤쪽 고리 (한지 너머로 비치는 반대편 골조): 뼈대처럼 보여 칸이 나뉜 것처럼 헷갈려서 이제 그리지 않는다 (split 판만)
-  for (const g of split ? geo.backRings : []) {
+  // 뒤쪽 고리 (한지 너머로 비치는 반대편 골조): 그림은 그대로 그리되, 한지 칸 경계로는 쓰지 않는다 (split 판만 경계)
+  for (const g of geo.backRings) {
     if (g.r <= 0.02) continue;
     for (let k = 0; k <= 500; k++) {
       const xn = -1 + (2 * k) / 500;
