@@ -95,7 +95,7 @@ export function npcDesign(key) {
   return {
     v: 2,
     shape: L.shape,
-    pv: 2, // 지금 면 번호로 만든다 (gradFaces도 지금 면 번호)
+    pv: 3, // 지금 면 번호로 만든다 (gradFaces도 지금 면 번호)
     papers: new Array(g.faceCount).fill(L.paper),
     grad: L.grad,
     gradPaper: L.paper,

@@ -584,9 +584,9 @@ const cache = new Map();
  *  W,H / face(Int16, -1 바깥) / shade(Float32) / rib(Uint8: 1 골조, 2 묶은 자리, 3 뒤쪽 고리)
  *  faceBox[f] = {ty0, ty1}  /  text {x0,x1,ty0,ty1}  /  baseTy 바닥 줄  /  burner {tx, ty}
  */
-export function geometry(id, res = TEX_S, legacy = false) {
-  // legacy: 2026-12-23 전 면 나누기 (비치는 뒤쪽 고리를 면 경계로 안 쓰던 때). 예전 풍등의 한지 번호를 옮길 때만 쓴다
-  const ck = `${id}|${res}|${legacy ? 'L' : ''}`;
+export function geometry(id, res = TEX_S, split = false) {
+  // split: 2026-12-23 잠깐 쓰던 면 나누기 (비치는 뒤쪽 고리까지 면 경계). 그때 만든 풍등의 한지 번호를 옮길 때만 쓴다
+  const ck = `${id}|${res}|${split ? 'S' : ''}`;
   if (cache.has(ck)) return cache.get(ck);
   const TEX_S = res; // 이 해상도로 만든다
   CUR = res;
@@ -646,8 +646,8 @@ export function geometry(id, res = TEX_S, legacy = false) {
         if (face[i] >= 0) rib[i] = 2;
       }
   }
-  // 뒤쪽 고리 (한지 너머로 비치는 반대편 골조)
-  for (const g of geo.backRings) {
+  // 뒤쪽 고리 (한지 너머로 비치는 반대편 골조): 뼈대처럼 보여 칸이 나뉜 것처럼 헷갈려서 이제 그리지 않는다 (split 판만)
+  for (const g of split ? geo.backRings : []) {
     if (g.r <= 0.02) continue;
     for (let k = 0; k <= 500; k++) {
       const xn = -1 + (2 * k) / 500;
@@ -664,8 +664,7 @@ export function geometry(id, res = TEX_S, legacy = false) {
     }
   }
   // ── 한지 붙는 면 = 대나무 뼈대로 둘러싸인 칸 (그림판 '채우기'처럼). 뼈대가 없는 곳은 한 칸으로 이어진다
-  //    비치는 뒤쪽 고리(rib 3)도 화면에선 뼈대로 보이니 경계로 쓴다 → 눈에 보이는 칸마다 따로 붙는다
-  const wall = (i) => rib[i] === 1 || rib[i] === 2 || (!legacy && rib[i] === 3);
+  const wall = (i) => rib[i] === 1 || rib[i] === 2 || (split && rib[i] === 3);
   const oldFace = face.slice();
   const frameOnlyOld = new Set(geo.frameOnly || []);
   const noDecorOld = new Set(geo.noDecor || []);
@@ -716,6 +715,8 @@ export function geometry(id, res = TEX_S, legacy = false) {
     const c = comp[i] >= 0 ? remap[comp[i]] : -1;
     face[i] = c >= 0 ? c : -2;
     if (c >= 0) q.push(i);
+    // 뼈대 사이 아주 작은 틈(버린 칸)은 뼈대 색으로 채운다 (가까운 칸 번호는 받되 한지는 안 보인다)
+    else if (!split && comp[i] >= 0 && !rib[i]) rib[i] = 1;
   }
   while (q.length) {
     const nq = [];
@@ -744,6 +745,15 @@ export function geometry(id, res = TEX_S, legacy = false) {
     const b = faceBox[f];
     if (ty < b.ty0) b.ty0 = ty;
     if (ty > b.ty1) b.ty1 = ty;
+  }
+  // 뼈대로 둘러싸이지 않은 칸(뚜껑 테두리 등)은 한지를 붙이지 않고 뼈대 색으로 채운다. 면 번호는 그대로 둔다
+  if (!split) {
+    for (const f of CAP_FRAME[sh.id] || []) {
+      if (f >= nf) continue;
+      for (let i = 0; i < N; i++) if (face[i] === f) rib[i] = 1;
+      frameOnlyNew.add(f);
+      noDecorNew.add(f);
+    }
   }
   // 정면에서 거의 안 보이는 칸(보이는 한지 칸 수가 아주 적다)은 안 붙여도 된다 → 완성할 때 옆 칸 한지로 채운다
   const vis = new Array(faceCount).fill(0);
@@ -798,10 +808,13 @@ export function geometry(id, res = TEX_S, legacy = false) {
   return g;
 }
 
-/** 새 면마다 예전(legacy) 면 번호: 같은 자리 텍셀이 가장 많이 겹치는 것 */
-const legacyCache = new Map();
-export function legacyFaceMap(id) {
-  if (legacyCache.has(id)) return legacyCache.get(id);
+// 뼈대로 둘러싸이지 않아 뼈대 색으로 채우는 칸 (면 번호). 위 뚜껑 테두리 (2026-12-23 손그림 기준)
+const CAP_FRAME = { wish: [0], square: [0], round: [0] };
+
+/** 지금 면마다 split 판(2026-12-23 잠깐) 면 번호: 같은 자리 텍셀이 가장 많이 겹치는 것 */
+const splitCache = new Map();
+export function splitFaceMap(id) {
+  if (splitCache.has(id)) return splitCache.get(id);
   const a = geometry(id);
   const b = geometry(id, TEX_S, true);
   const votes = Array.from({ length: a.faceCount }, () => new Map());
@@ -811,7 +824,7 @@ export function legacyFaceMap(id) {
     if (f >= 0 && o >= 0) votes[f].set(o, (votes[f].get(o) || 0) + 1);
   }
   const map = votes.map((m) => [...m.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? -1);
-  legacyCache.set(id, map);
+  splitCache.set(id, map);
   return map;
 }
 
