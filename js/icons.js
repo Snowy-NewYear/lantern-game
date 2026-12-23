@@ -19,6 +19,8 @@ const P = {
     '<path d="M9 3 H15 L19 7 V17 H9 Z" opacity=".55"/><path d="M5 7 H11 L15 11 V21 H5 Z" fill="currentColor" fill-opacity=".12"/><path d="M11 7 V11 H15"/>',
   // 되돌리기: U자로 돌아오는 화살표
   undo: '<path d="M9 5 L4.5 9.5 L9 14"/><path d="M5 9.5 H14 A5 5 0 0 1 14 19.5 H9"/>',
+  // 취소: 엑스
+  close: '<path d="M6 6 L18 18 M18 6 L6 18" stroke-width="2.8"/>',
   // 완료: 체크
   check: '<path d="M4.5 12.5 L9.5 17.5 L19.5 6.5" stroke-width="2.8"/>',
   // 설정: 톱니바퀴 (다른 아이콘과 같은 선 굵기)

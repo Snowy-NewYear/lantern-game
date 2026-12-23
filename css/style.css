@@ -2586,3 +2586,118 @@ body {
 #app.narrow .exit-btn > span:not(.ed-ico) {
   display: none;
 }
+
+/* ═════════ 2026-12-23 피드백 ═════════ */
+/* 준비 연출: 아래 판 없이 오른쪽 아래 [건너뛰기] 하나만 */
+.tray.prep-only {
+  left: auto;
+  right: 12px;
+  width: auto;
+  padding: 0 0 calc(14px + var(--safe-b));
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.tray.prep-only .nav-row {
+  justify-content: flex-end;
+}
+/* 준비 연출 글자: 창 하늘 안에, 뒤에 어두운 번짐을 깔아 문살·밝은 하늘 위에서도 잘 읽히게 */
+.prep-msg {
+  padding: 14px 4px;
+  word-break: keep-all;
+  background: radial-gradient(closest-side, rgba(28, 16, 34, 0.58), rgba(28, 16, 34, 0.32) 55%, rgba(28, 16, 34, 0));
+  text-shadow: 0 2px 0 rgba(30, 14, 30, 0.85), 0 0 10px rgba(20, 10, 28, 0.9), 0 0 22px rgba(20, 10, 28, 0.6);
+}
+.prep-msg.q {
+  font-size: 20px;
+}
+/* 한마디 입력란 안내 문구: 밑줄 위에 옅게 (손글씨가 아니라 버튼과 같은 글꼴) */
+.write::placeholder {
+  color: #b39a80;
+  opacity: 1;
+  font-family: var(--font-body);
+  font-size: 15px;
+}
+
+/* 꾸미기 분류 탭: 여섯 개가 한 줄에 꽉 차게 (오른쪽 흐림 없이, 넘기지 않아도 다 보이게) */
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, auto));
+  justify-content: space-between;
+  gap: 4px;
+  overflow: visible;
+  padding-right: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.tabs .mini {
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* 고른 문양 편집: 5칸 × 2줄 (꾸미기 버튼은 흰색, ✕·✓는 빨강) */
+.ed-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.ed-grid .btn.ed {
+  min-height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--plq-ink);
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px #e8b9a0;
+}
+.ed-grid .btn.ed.go {
+  color: var(--plq-text);
+  background: var(--plq);
+  box-shadow: inset 0 0 0 2px var(--plq), inset 0 0 0 3px var(--plq-line);
+}
+.ed-grid .btn.ed:disabled {
+  opacity: 0.35;
+}
+/* 크기 [+][−]: 풍등 오른쪽 옆에 세로로 */
+.size-pad {
+  position: absolute;
+  z-index: 7;
+  width: 48px;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+.size-btn {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-title);
+  font-size: 24px;
+  line-height: 1;
+  color: var(--plq-ink);
+  background: var(--plq-cream);
+  border: 2px solid var(--plq-edge);
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 2px var(--plq-cream), inset 0 0 0 3px #e8b9a0;
+  cursor: pointer;
+}
+.size-btn:disabled {
+  opacity: 0.4;
+}
+.size-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.size-n {
+  min-width: 40px;
+  padding: 2px 6px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff6e2;
+  background: rgba(40, 22, 18, 0.72);
+  border-radius: 999px;
+}

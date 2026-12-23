@@ -430,6 +430,9 @@ function drawBench(g, W, H, benchY, noTools, lit = true) {
   if (!noTools) for (const t of TOOLS) t.draw(g, W, benchY);
 }
 
+// 열린 창 양옆 문살 창호 폭 (창 전체 폭에 대한 비율). 하늘을 넓게 보이려고 0.26 → 0.14
+const WIN_PANEL = 0.14;
+
 /**
  * 공방 정적 배경 (한 번 그려 둔다)
  * benchY: 풍등 바닥이 닿는 높이 (작업대 윗면)
@@ -442,7 +445,7 @@ export function drawWorkshop(g, W, H, benchY, { sky = null, hole = false, skyHol
   const lowY0 = Math.round(benchY - 34);
   const wy0 = 12;
   const wh0 = Math.max(40, Math.round(lowY0 - 18 - wy0));
-  const panel0 = Math.round((W - 24) * 0.26);
+  const panel0 = Math.round((W - 24) * WIN_PANEL);
   const win = { x: 12 + panel0, y: wy0, w: W - 24 - panel0 * 2, h: wh0 };
   if (!back) {
     drawBench(g, W, H, benchY, noTools, lit);
@@ -467,7 +470,7 @@ export function drawWorkshop(g, W, H, benchY, { sky = null, hole = false, skyHol
   const wh = Math.max(40, Math.round(lowY - 18 - wy));
   R(g, wx - 3, wy - 3, ww + 6, wh + 6, WOOD_D);
   R(g, wx - 2, wy - 2, ww + 4, 1, WOOD_H);
-  const panel = Math.round(ww * 0.26);
+  const panel = Math.round(ww * WIN_PANEL);
   if (hole) g.clearRect(wx, wy, ww, wh); // 창밖·창문은 매 프레임 따로 (창문이 열리고 해가 진다)
   else {
     // skyHole: 창밖은 고해상도 캔버스에 따로 그린다 (여기는 비워 둔다)

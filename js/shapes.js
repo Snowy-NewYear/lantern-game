@@ -584,8 +584,9 @@ const cache = new Map();
  *  W,H / face(Int16, -1 바깥) / shade(Float32) / rib(Uint8: 1 골조, 2 묶은 자리, 3 뒤쪽 고리)
  *  faceBox[f] = {ty0, ty1}  /  text {x0,x1,ty0,ty1}  /  baseTy 바닥 줄  /  burner {tx, ty}
  */
-export function geometry(id, res = TEX_S) {
-  const ck = `${id}|${res}`;
+export function geometry(id, res = TEX_S, legacy = false) {
+  // legacy: 2026-12-23 전 면 나누기 (비치는 뒤쪽 고리를 면 경계로 안 쓰던 때). 예전 풍등의 한지 번호를 옮길 때만 쓴다
+  const ck = `${id}|${res}|${legacy ? 'L' : ''}`;
   if (cache.has(ck)) return cache.get(ck);
   const TEX_S = res; // 이 해상도로 만든다
   CUR = res;
@@ -663,6 +664,8 @@ export function geometry(id, res = TEX_S) {
     }
   }
   // ── 한지 붙는 면 = 대나무 뼈대로 둘러싸인 칸 (그림판 '채우기'처럼). 뼈대가 없는 곳은 한 칸으로 이어진다
+  //    비치는 뒤쪽 고리(rib 3)도 화면에선 뼈대로 보이니 경계로 쓴다 → 눈에 보이는 칸마다 따로 붙는다
+  const wall = (i) => rib[i] === 1 || rib[i] === 2 || (!legacy && rib[i] === 3);
   const oldFace = face.slice();
   const frameOnlyOld = new Set(geo.frameOnly || []);
   const noDecorOld = new Set(geo.noDecor || []);
@@ -671,7 +674,7 @@ export function geometry(id, res = TEX_S) {
   const majority = []; // 칸마다 원래 면 번호 (뚜껑 등 성질을 이어받는다)
   const stack = new Int32Array(N);
   for (let start = 0; start < N; start++) {
-    if (oldFace[start] < 0 || rib[start] === 1 || rib[start] === 2 || comp[start] >= 0 || frameOnlyOld.has(oldFace[start])) continue;
+    if (oldFace[start] < 0 || wall(start) || comp[start] >= 0 || frameOnlyOld.has(oldFace[start])) continue;
     const id = sizes.length;
     let sp = 0;
     stack[sp++] = start;
@@ -684,7 +687,7 @@ export function geometry(id, res = TEX_S) {
       votes.set(oldFace[i], (votes.get(oldFace[i]) || 0) + 1);
       const x = i % W;
       for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
-        if (j < 0 || j >= N || comp[j] >= 0 || oldFace[j] < 0 || rib[j] === 1 || rib[j] === 2 || frameOnlyOld.has(oldFace[j])) continue;
+        if (j < 0 || j >= N || comp[j] >= 0 || oldFace[j] < 0 || wall(j) || frameOnlyOld.has(oldFace[j])) continue;
         comp[j] = id;
         stack[sp++] = j;
       }
@@ -742,6 +745,29 @@ export function geometry(id, res = TEX_S) {
     if (ty < b.ty0) b.ty0 = ty;
     if (ty > b.ty1) b.ty1 = ty;
   }
+  // 정면에서 거의 안 보이는 칸(보이는 한지 칸 수가 아주 적다)은 안 붙여도 된다 → 완성할 때 옆 칸 한지로 채운다
+  const vis = new Array(faceCount).fill(0);
+  for (let i = 0; i < N; i++) if (face[i] >= 0 && !rib[i]) vis[face[i]]++;
+  const visTotal = vis.reduce((a, b) => a + b, 0);
+  const minVis = Math.max(Math.round(22 * (TEX_S / 28) ** 2), visTotal * 0.012);
+  const optional = new Set();
+  vis.forEach((v, f) => !frameOnlyNew.has(f) && v < minVis && optional.add(f));
+  // 칸마다 가장 많이 맞닿은 옆 칸 (뼈대 너머 3칸까지 본다)
+  const near = Array.from({ length: faceCount }, () => new Map());
+  for (let i = 0; i < N; i++) {
+    const f = face[i];
+    if (f < 0 || !optional.has(f)) continue;
+    const x = i % W;
+    const y = (i / W) | 0;
+    for (const [dx, dy] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) {
+      const X = x + dx;
+      const Y = y + dy;
+      if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+      const o = face[Y * W + X];
+      if (o >= 0 && o !== f && !frameOnlyNew.has(o)) near[f].set(o, (near[f].get(o) || 0) + 1);
+    }
+  }
+  const nearFace = near.map((m) => [...m.entries()].sort((a, b) => b[1] - a[1]).find((e) => !optional.has(e[0]))?.[0] ?? [...m.keys()][0] ?? -1);
   const ta = geo.textArea();
   const g = {
     id: sh.id,
@@ -757,6 +783,8 @@ export function geometry(id, res = TEX_S) {
     faceCount,
     noDecor: noDecorNew,
     frameOnly: frameOnlyNew,
+    optional,
+    nearFace,
     text: {
       x0: Math.round((ta.x0 - x0) * TEX_S),
       x1: Math.round((ta.x1 - x0) * TEX_S),
@@ -768,6 +796,23 @@ export function geometry(id, res = TEX_S) {
   };
   cache.set(ck, g);
   return g;
+}
+
+/** 새 면마다 예전(legacy) 면 번호: 같은 자리 텍셀이 가장 많이 겹치는 것 */
+const legacyCache = new Map();
+export function legacyFaceMap(id) {
+  if (legacyCache.has(id)) return legacyCache.get(id);
+  const a = geometry(id);
+  const b = geometry(id, TEX_S, true);
+  const votes = Array.from({ length: a.faceCount }, () => new Map());
+  for (let i = 0; i < a.W * a.H; i++) {
+    const f = a.face[i];
+    const o = b.face[i];
+    if (f >= 0 && o >= 0) votes[f].set(o, (votes[f].get(o) || 0) + 1);
+  }
+  const map = votes.map((m) => [...m.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? -1);
+  legacyCache.set(id, map);
+  return map;
 }
 
 /** 모든 모양 중 가장 큰 텍스처 크기 (화면 배치용) */

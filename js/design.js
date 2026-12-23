@@ -5,7 +5,7 @@
 //  (뒷면은 앞면과 대칭이라 저장하지 않는다)
 //  text: { t, on, c, size, x, y, dir, mode }  dir='h'|'v', size=0작게 1보통 2크게, mode='tag'(밑에 다는 쪽지)|'front'(예전: 정면 글씨)
 
-import { DEFAULT_SHAPE, geometry, SHAPE_BY_ID } from './shapes.js';
+import { DEFAULT_SHAPE, geometry, legacyFaceMap, SHAPE_BY_ID } from './shapes.js';
 import { HANJI, INK } from './palette.js';
 import { MOTIFS } from './motifs.js';
 
@@ -16,6 +16,7 @@ export function newDesign(shape = DEFAULT_SHAPE) {
   const tb = g.text;
   return {
     v: 2,
+    pv: 2,
     shape,
     papers: new Array(g.faceCount).fill(-1),
     motifs: [],
@@ -38,6 +39,13 @@ export function changeShape(d, shape) {
 // NPC 풍등만 쓰는 값: grad(위→아래 물들인 한지, [위 rgb, 아래 rgb]) · gradFaces(면별 물들임) · gradPaper(물들임이 들어가는 한지 번호) · tassel(술 색 rgb)
 const rgb = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x)) ? v.map((x) => clamp(Math.round(x), 0, 255)) : null;
 const pair = (v) => (Array.isArray(v) && v.length === 2 && rgb(v[0]) && rgb(v[1]) ? [rgb(v[0]), rgb(v[1])] : null);
+/** 예전 면 번호로 된 { 면: 값 } 을 새 면 번호로 */
+function remapFaces(obj, lmap) {
+  if (!obj || typeof obj !== 'object') return obj;
+  const out = {};
+  lmap.forEach((o, f) => o >= 0 && obj[o] && (out[f] = obj[o]));
+  return out;
+}
 function npcExtras(r, g) {
   const o = {};
   const gr = pair(r.grad);
@@ -64,8 +72,10 @@ export function sanitizeDesign(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const shape = SHAPE_BY_ID[r.shape] ? r.shape : DEFAULT_SHAPE;
   const g = geometry(shape);
+  // pv: 면 나누기 판. 2 = 비치는 뒤쪽 고리도 경계 (2026-12-23). 없으면 예전 면 번호라 새 면으로 옮긴다
+  const lmap = r.pv === 2 ? null : legacyFaceMap(shape);
   const papers = new Array(g.faceCount).fill(-1).map((_, i) => {
-    const p = Array.isArray(r.papers) ? r.papers[i] : -1;
+    const p = Array.isArray(r.papers) ? r.papers[lmap ? lmap[i] : i] : -1;
     return Number.isInteger(p) && p >= 0 && p < HANJI.length ? p : -1;
   });
   const old = r.v !== 2; // 예전(돌려 보던 입체) 풍등: 둘레 위치를 앞면 쪽으로 옮긴다
@@ -94,7 +104,8 @@ export function sanitizeDesign(raw) {
     shape,
     papers,
     motifs,
-    ...npcExtras(r, g),
+    pv: 2,
+    ...npcExtras(lmap ? { ...r, gradFaces: remapFaces(r.gradFaces, lmap) } : r, g),
     text: {
       t: str(t.t, LIMITS.PHRASE),
       on: t.on !== false,

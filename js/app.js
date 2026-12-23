@@ -187,6 +187,19 @@ function endSel() {
   if (S.sel && selMark != null && S.hist.length > selMark + 1) S.hist.length = selMark + 1;
   selMark = null;
   S.sel = null;
+  $('#sizepad')?.remove();
+}
+/** [✕] 취소: 이 문양을 고른(놓은) 뒤 바꾼 것을 모두 버리고 고르기 전으로 (새로 놓은 문양이면 사라진다) */
+function cancelSel() {
+  if (S.sel && selMark != null && S.hist.length > selMark) {
+    S.design = sanitizeDesign(JSON.parse(S.hist[selMark]));
+    S.hist.length = selMark;
+    view.setDesign(S.design);
+    persist();
+  }
+  selMark = null;
+  S.sel = null;
+  $('#sizepad')?.remove();
 }
 /** 문양 고르기 시작. mark = 그 전 기록 길이 (새로 놓을 땐 놓기 전 길이) */
 function beginSel(id, mark = S.hist.length) {
@@ -252,7 +265,7 @@ function placeStage() {
   const top = $('#top').getBoundingClientRect().bottom + 34;
   let bottom;
   if (S.screen === 'wish') bottom = panel.getBoundingClientRect().top - 4;
-  else if (S.screen === 'start') bottom = L.vh - 72; // 버튼이 가운데 떠 있어도 공방은 준비 화면과 같은 높이로
+  else if (S.screen === 'start' || S.screen === 'prep') bottom = L.vh - 72; // 시작·준비: 아래 판 없이 버튼만 떠 있으니 공방 높이를 고정
   else bottom = tray.offsetHeight ? tray.getBoundingClientRect().top + 2 : L.vh;
   {
     const h = Math.max(S.screen === 'wish' ? 90 : 140, bottom - top);
@@ -397,10 +410,31 @@ function renderSteps() {
 }
 
 /** 한지를 모든 면에 붙여야 다음 단계로 (빈 면을 깜빡여 알려 준다) */
+/** 아직 붙여야 하는 면 (뼈대만 있는 곳·정면에서 거의 안 보이는 칸은 빼고) */
+function emptyFaces() {
+  const g = geometry(S.design.shape);
+  return S.design.papers.map((p, i) => (p < 0 && !g.frameOnly.has(i) && !g.optional.has(i) ? i : -1)).filter((i) => i >= 0);
+}
+/** 안 붙인 '거의 안 보이는 칸'은 옆 칸 한지로 채운다 (구멍 난 것처럼 안 보이게) */
+function fillOptional() {
+  const g = geometry(S.design.shape);
+  const miss = [...g.optional].filter((f) => S.design.papers[f] < 0);
+  if (!miss.length) return;
+  const used = S.design.papers.filter((p) => p >= 0);
+  const common = used.sort((a, b) => used.filter((x) => x === b).length - used.filter((x) => x === a).length)[0] ?? -1;
+  commit(
+    (d) => {
+      for (const f of miss) {
+        const n = g.nearFace[f];
+        d.papers[f] = n >= 0 && d.papers[n] >= 0 ? d.papers[n] : common;
+      }
+    },
+    { snap: false },
+  );
+}
 function readyToFinish() {
-  const fo = geometry(S.design.shape).frameOnly;
-  const empty = S.design.papers.map((p, i) => (p < 0 && !fo.has(i) ? i : -1)).filter((i) => i >= 0);
-  if (!empty.length) return true;
+  const empty = emptyFaces();
+  if (!empty.length) return fillOptional(), true;
   toast(`아직 한지를 안 붙인 면이 ${empty.length}개 있어요`);
   if (S.screen === 'paper') {
     view.blink = { faces: new Set(empty), until: clock + 1.6 };
@@ -415,7 +449,7 @@ function go(screen, opts = {}) {
     scene = null;
     wind(false);
   }
-  for (const id of ['#flyui', '#skyui', '#skystatus', '#guestnote', '#boxgrid', '#boxbar', '#npcgrid', '#reflect', '#tagprev']) $(id)?.remove();
+  for (const id of ['#flyui', '#skyui', '#skystatus', '#guestnote', '#boxgrid', '#boxbar', '#npcgrid', '#reflect', '#tagprev', '#sizepad']) $(id)?.remove();
   clearTimeout(prepTimer);
   prepTimers.forEach(clearTimeout);
   prepTimers = [];
@@ -725,15 +759,15 @@ function trayPrep() {
   const to = S.afterPrep || 'wish';
   const nextLabel = to === 'wish' ? '한마디 남기기' : '이어서 만들기';
   const next = nextBtn(nextLabel, () => go(to));
-  // 준비가 끝나기 전엔 [SKIP]: 연출을 건너뛰고 바로 다음으로
-  next.textContent = 'SKIP';
+  // 준비가 끝나기 전엔 [건너뛰기]: 연출을 건너뛰고 바로 다음으로. 아래 판 없이 버튼 하나만 오른쪽 아래에
+  next.textContent = '건너뛰기';
   next.classList.remove('go');
   next.classList.add('skip');
-  tray.replaceChildren(el('div', { class: 'tray-inner' }, el('div', { class: 'row nav-row' }, prevBtn('start'), label, next)));
+  tray.className = 'tray prep-only';
+  tray.replaceChildren(el('div', { class: 'tray-inner' }, el('div', { class: 'row nav-row' }, next)));
   const q = S.reflect || pickReflect(store.loadMine().length);
   const done = () => {
     if (S.screen !== 'prep') return;
-    label.textContent = '준비가 끝났어요';
     next.textContent = nextLabel;
     next.classList.remove('skip');
     next.classList.add('go');
@@ -743,8 +777,13 @@ function trayPrep() {
   const say = (text, kicker) => {
     if (S.screen !== 'prep') return;
     $('#prepmsg')?.remove();
-    const top = $('#top').getBoundingClientRect().bottom + 70;
-    app.append(el('div', { class: `prep-msg${kicker ? ' q' : ''}`, id: 'prepmsg', style: { top: `${top}px` } }, kicker ? el('span', { class: 'pm-kicker' }, kicker) : null, text));
+    // 창 하늘 안에 (창 위에서 22% 내려온 곳부터, 양옆은 창 폭 안쪽). 창을 모르면 예전처럼 제목줄 아래
+    const br = bgC.getBoundingClientRect();
+    const ar = app.getBoundingClientRect();
+    const w = winRect && { x: br.left - ar.left + winRect.x * L.P, y: br.top - ar.top + winRect.y * L.P, w: winRect.w * L.P, h: winRect.h * L.P };
+    const top = w ? w.y + w.h * 0.22 : $('#top').getBoundingClientRect().bottom + 70;
+    const side = w ? { left: `${w.x + 6}px`, right: `${ar.width - (w.x + w.w) + 6}px` } : {};
+    app.append(el('div', { class: `prep-msg${kicker ? ' q' : ''}`, id: 'prepmsg', style: { top: `${top}px`, ...side } }, kicker ? el('span', { class: 'pm-kicker' }, kicker) : null, text));
   };
   const fade = () => $('#prepmsg')?.classList.add('out');
   const at = (sec, fn) => setTimeout(() => S.screen === 'prep' && fn(), sec * 1000);
@@ -879,8 +918,7 @@ function trayPaper() {
     el('button', { class: 'mini', 'aria-label': '실행 취소', on: { click: undo } }, '↶'),
     el('button', { class: 'mini', on: { click: resetPapers } }, '초기화'),
   );
-  const fo = geometry(S.design.shape).frameOnly;
-  const left = S.design.papers.filter((p, i) => p < 0 && !fo.has(i)).length;
+  const left = emptyFaces().length;
   const nav = el(
     'div',
     { class: 'row nav-row' },
@@ -969,7 +1007,9 @@ function trayDecor() {
     inner.append(el('div', { class: 'row', style: { height: '32px' } }, el('span', { class: 'label' }, `${MOTIFS[m.k].name}${own ? ' · 마을 그림 그대로' : ''}`), el('span', { class: 'grow' }), own ? null : inks));
   }
   // 2줄: (평소) 문양 도장들 | (고른 문양) 크기 단계 막대 — 이미 고른 뒤엔 다른 도장을 보이지 않는다
-  if (m) inner.append(el('div', { class: 'row size-row' }, sizeSteps(m, isBand(m.k))));
+  // 크기는 풍등 오른쪽 옆에 [+][−] (아래 판에는 편집 버튼만)
+  if (m) requestAnimationFrame(() => S.screen === 'decor' && selMotif() && sizePad(selMotif()));
+  else $('#sizepad')?.remove();
   const list = el('div', { class: 'stamps', style: { height: '68px' } });
   const cat = CATEGORIES.find((c) => c.id === S.cat);
   for (const k of cat.items) {
@@ -1030,14 +1070,23 @@ function trayDecor() {
       }),
     );
     if (idx < 0 || idx >= S.design.motifs.length - 1) frontBtn.disabled = true; // 이미 맨 앞
+    // 5칸 × 2줄: 꾸미기 버튼 4개 + [✕ 취소] / 꾸미기 버튼 4개 + [✓ 완료]. 꾸미기 버튼은 흰색, ✕·✓는 빨강
+    // 띠는 돌리기·뒤집기가 없어서 그 칸은 비활성으로 자리만 둔다 (배치가 흔들리지 않게)
+    const off = (b) => ((b.disabled = true), b);
+    const flipV = ib('flipV', '상하 반전', edit((x) => ((x.f = x.f ? 0 : 1), (x.r = (x.r + 180) % 360))));
+    const flipH = ib('flipH', '좌우 반전', edit((x) => (x.f = x.f ? 0 : 1)));
+    const rotL = ib('rotL', '왼쪽으로 90도 돌리기', edit((x) => (x.r = (x.r + 270) % 360)));
+    const rotR = ib('rotR', '오른쪽으로 90도 돌리기', edit((x) => (x.r = (x.r + 90) % 360)));
+    if (band) [flipV, flipH, rotL, rotR].forEach(off);
     inner.append(
       el(
         'div',
-        { class: 'row ico-row' },
-        band ? null : ib('flipV', '상하 반전', edit((x) => ((x.f = x.f ? 0 : 1), (x.r = (x.r + 180) % 360)))),
-        band ? null : ib('flipH', '좌우 반전', edit((x) => (x.f = x.f ? 0 : 1))),
-        band ? null : ib('rotL', '왼쪽으로 90도 돌리기', edit((x) => (x.r = (x.r + 270) % 360))),
-        band ? null : ib('rotR', '오른쪽으로 90도 돌리기', edit((x) => (x.r = (x.r + 90) % 360))),
+        { class: 'ed-grid' },
+        flipV,
+        flipH,
+        rotL,
+        rotR,
+        ib('close', '취소 (이 문양을 고르기 전으로)', () => (cancelSel(), sfx.tap(), trayDecor()), true),
         ib('copy', '복사', () => duplicateMotif(m)),
         frontBtn,
         ib('trash', '삭제', del),
@@ -1112,6 +1161,32 @@ function sizeSteps(m, band) {
   });
   paint();
   return el('div', { class: 'steps-wrap' }, el('span', { class: 'steps-ico' }, '작게'), bar, el('span', { class: 'steps-ico' }, '크게'));
+}
+
+/** 고른 문양 크기: 풍등 오른쪽 옆에 세로로 [+] 단계 [−] */
+function sizePad(m) {
+  $('#sizepad')?.remove();
+  const max = isBand(m.k) ? 4 : 5;
+  const set = (dz) => {
+    const cur = selMotif();
+    if (!cur) return;
+    const z = Math.max(1, Math.min(max, cur.z + dz));
+    if (z === cur.z) return;
+    commit((d) => (d.motifs.find((x) => x.id === cur.id).z = z));
+    sfx.tap();
+    sizePad(selMotif());
+  };
+  const up = el('button', { class: 'size-btn', 'aria-label': '크게', on: { click: () => set(1) } }, '+');
+  const down = el('button', { class: 'size-btn', 'aria-label': '작게', on: { click: () => set(-1) } }, '−');
+  up.disabled = m.z >= max;
+  down.disabled = m.z <= 1;
+  const pad = el('div', { class: 'size-pad', id: 'sizepad', role: 'group', 'aria-label': '크기' }, up, el('span', { class: 'size-n' }, `${m.z}/${max}`), down);
+  // 풍등 오른쪽 끝 바로 옆 (화면 밖으로 나가지 않게), 높이는 풍등 가운데
+  const ar = app.getBoundingClientRect();
+  const [rx, cy] = view.toClient(view.projectUV(1, 0.5).x, view.projectUV(1, 0.45).y);
+  pad.style.left = `${Math.min(rx - ar.left + 10, ar.width - 58)}px`;
+  pad.style.top = `${cy - ar.top - 70}px`;
+  app.append(pad);
 }
 
 function duplicateMotif(m) {
@@ -1402,7 +1477,7 @@ function renderWish() {
     warn.hidden = !msg;
     input.classList.toggle('bad', !!msg);
   };
-  const input = el('input', { class: 'write', type: 'text', maxlength: String(LIMITS.PHRASE), value: t.t, enterkeyhint: 'done', 'aria-label': '쪽지에 남길 한마디' });
+  const input = el('input', { class: 'write', type: 'text', maxlength: String(LIMITS.PHRASE), value: t.t, enterkeyhint: 'done', placeholder: '풍등에 적을 글자를 입력하세요.', 'aria-label': '쪽지에 남길 한마디' });
   let snapT = 0;
   const setText = (v, snap) => {
     commit((dd) => ((dd.text.t = v), (dd.text.on = true), (dd.text.mode = 'tag')), { snap });
@@ -1699,7 +1774,12 @@ async function startFly() {
     .filter((r) => r.flown)
     .slice(0, 8)
     .map((r) => ({ design: r.design }));
-  const fs = new FlyScene(bgC, S.design, others, hiC);
+  // 마을 사람 풍등이 곳곳에서 함께 날아오른다 (관리자가 고친 디자인이 있으면 그것, 없으면 기본 그림)
+  const mates = npcList(npcOverrides)
+    .map((n) => n.design || npcDesign(n.key))
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 6);
+  const fs = new FlyScene(bgC, S.design, others, hiC, mates);
   scene = fs;
   await fs.init(bgC.width, bgC.height, playerAnimal());
   if (scene !== fs) return;

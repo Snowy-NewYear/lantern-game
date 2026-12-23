@@ -155,17 +155,29 @@ export class LanternView {
       c.drawImage(this.textCv.c, Math.round((this.ox + L.x) * RS), Math.round((this.oy + L.y) * RS), this.textCv.c.width * DPR, this.textCv.c.height * DPR);
       c.setTransform(RS, 0, 0, RS, 0, 0);
     }
-    // 고른 문양: 연한 회색 네모 테두리
+    // 고른 문양: 흰 선 + 바깥 검은 테두리 (밝은 한지·어두운 한지 어디서나 잘 보이게), 네 귀퉁이 손잡이도 같은 색
     const sm = this.selIdx >= 0 ? this.design.motifs[this.selIdx] : null;
     if (sm) {
       const b = this.motifBox(sm);
       if (b) {
+        const u = 1 / TEXT_TS; // 화면 1px
+        const x = Math.round(b.x0);
+        const y = Math.round(b.y0);
+        const w = Math.round(b.x1 - b.x0);
+        const h = Math.round(b.y1 - b.y0);
         c.save();
-        c.strokeStyle = 'rgba(225,225,225,.95)';
-        c.lineWidth = 1 / TEXT_TS;
-        c.strokeRect(Math.round(b.x0) + 0.5 / TEXT_TS, Math.round(b.y0) + 0.5 / TEXT_TS, Math.round(b.x1 - b.x0), Math.round(b.y1 - b.y0));
-        c.fillStyle = 'rgba(225,225,225,.95)';
-        for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) c.fillRect(Math.round(x) - 0.67, Math.round(y) - 0.67, 1.33, 1.33);
+        c.strokeStyle = '#1b1416';
+        c.lineWidth = 4 * u;
+        c.strokeRect(x, y, w, h);
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = 2 * u;
+        c.strokeRect(x, y, w, h);
+        for (const [hx, hy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) {
+          c.fillStyle = '#1b1416';
+          c.fillRect(hx - 5 * u, hy - 5 * u, 10 * u, 10 * u);
+          c.fillStyle = '#ffffff';
+          c.fillRect(hx - 3 * u, hy - 3 * u, 6 * u, 6 * u);
+        }
         c.restore();
       }
     }
