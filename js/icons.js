@@ -25,6 +25,15 @@ const P = {
   gear: '<path d="M19.06 10.57 L21.53 10.85 L21.53 13.15 L19.06 13.43 L18.00 15.98 L19.55 17.93 L17.93 19.55 L15.98 18.00 L13.43 19.06 L13.15 21.53 L10.85 21.53 L10.57 19.06 L8.02 18.00 L6.07 19.55 L4.45 17.93 L6.00 15.98 L4.94 13.43 L2.47 13.15 L2.47 10.85 L4.94 10.57 L6.00 8.02 L4.45 6.07 L6.07 4.45 L8.02 6.00 L10.57 4.94 L10.85 2.47 L13.15 2.47 L13.43 4.94 L15.98 6.00 L17.93 4.45 L19.55 6.07 L18.00 8.02 Z"/><circle cx="12" cy="12" r="3.2"/>',
   // 한 칸 앞으로: 뒷장(옅게) 위에 앞장(채움)이 올라온다
   front: '<rect x="3" y="3" width="11" height="11" rx="1.5" opacity=".5"/><rect x="10" y="10" width="11" height="11" rx="1.5" fill="currentColor" fill-opacity=".28"/>',
+  // 시작 메뉴·위 줄 (다른 마을 게임처럼 버튼마다 아이콘)
+  // 게임 시작: 망치
+  hammer: '<path d="M4.5 19.5 L12.5 11.5" stroke-width="2.6"/><path d="M9.5 8.5 L14.5 3.5 L20.5 9.5 L18.5 11.5 L16 9 L12.5 12.5 Z" fill="currentColor" fill-opacity=".3"/>',
+  // 내 풍등: 풍등
+  lantern: '<path d="M9 3 H15"/><rect x="5.5" y="5" width="13" height="13" rx="5.5" fill="currentColor" fill-opacity=".22"/><path d="M12 5 V18"/><path d="M10 20.5 H14"/>',
+  // 밤하늘: 반짝이는 별 둘
+  sparkle: '<path d="M10 2.5 L11.9 8.1 L17.5 10 L11.9 11.9 L10 17.5 L8.1 11.9 L2.5 10 L8.1 8.1 Z" fill="currentColor" fill-opacity=".3"/><path d="M18 14 L18.9 16.1 L21 17 L18.9 17.9 L18 20 L17.1 17.9 L15 17 L17.1 16.1 Z" fill="currentColor" stroke-width="1.4"/>',
+  // 나가기: 문 밖으로 나가는 화살표
+  exit: '<path d="M13 4 H5 V20 H13"/><path d="M9.5 12 H20.5"/><path d="M16.5 8 L20.5 12 L16.5 16"/>',
   // 삭제: 휴지통
   trash: '<path d="M4 6.5 H20"/><path d="M9.5 6.5 V4 H14.5 V6.5"/><path d="M6 6.5 L7 20.5 H17 L18 6.5"/><path d="M10 10 V17 M14 10 V17"/>',
 };

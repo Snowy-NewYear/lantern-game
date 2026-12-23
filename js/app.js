@@ -1,4 +1,4 @@
-// 소원 공방 — 화면 흐름과 조작
+// 풍등 만들기 (예전 이름: 소원 공방) — 화면 흐름과 조작
 // 공방 입장 → 모양 → 한지 → 꾸미기 → 한마디 남기기 → 완성 → 날리기 → 소원의 밤하늘
 
 import { trimPad } from './trim.js';
@@ -53,7 +53,7 @@ const view = new LanternView($('#lantern'));
 // 순서: (준비 연출) → 한마디 남기기 → 모양 → 한지 → 꾸미기 → 완성 → 날리기
 const STEPS = ['wish', 'shape', 'paper', 'decor', 'done'];
 const INFO = {
-  start: { title: '소원 공방', guide: '새해 소원을 하늘로' },
+  start: { title: '풍등 만들기', guide: '새해 소원을 하늘로' },
   prep: { title: '풍등 만들 준비', guide: '올해의 마지막 해가 져요' },
   shape: { title: '모양 고르기', guide: '원하는 풍등을 골라요', chip: '모양' },
   paper: { title: '한지 붙이기', guide: '풍등에 색을 입혀요', chip: '한지' },
@@ -210,6 +210,7 @@ function layout() {
   app.classList.toggle('boxed', vw < sw);
   const P = Math.max(2, Math.min(4, Math.round(Math.min(vw, vh * 0.6) / 128)));
   L = { vw, vh, P };
+  app.classList.toggle('narrow', vw < 280); // 아주 좁은 상자(가로로 돌린 폰): [나가기]는 아이콘만
   bgC.width = Math.ceil(vw / P);
   bgC.height = Math.ceil(vh / P);
   Object.assign(bgC.style, { width: `${bgC.width * P}px`, height: `${bgC.height * P}px` });
@@ -503,9 +504,11 @@ function setGear() {
 }
 $('#gear').onclick = () => {
   sfx.tap();
-  if ($('#gear').dataset.kind === 'close') return goVillage();
   openSettings();
 };
+// 위 줄 오른쪽 [나가기]: 어느 화면에서든 마을로 (만들던 풍등은 저장해 둔다)
+$('#exit').replaceChildren(pixIcon('exit', 16), el('span', {}, '나가기'));
+$('#exit').onclick = () => (sfx.tap(), goVillage());
 function goVillage() {
   saveNow();
   if (!exitToVillage()) toast('마을 화면에서 이용해 주세요');
@@ -535,7 +538,7 @@ function switchRow(label, on, onToggle) {
   b.onclick = onToggle;
   return el('div', { class: 'set-row' }, el('span', { class: 'set-row__label' }, label), b);
 }
-/** 설정 창: 소리 · 진동 켜기/끄기 → 계속하기 · 마을로 돌아가기 */
+/** 설정 창: 소리 · 진동 켜기/끄기 → 계속하기 (마을로 가기는 위 줄 [나가기]) */
 function openSettings() {
   const st = S.settings;
   const save = () => {
@@ -569,7 +572,6 @@ function openSettings() {
         'div',
         { class: 'card-actions' },
         el('button', { class: 'btn go', on: { click: () => (sfx.tap(), closeOverlay()) } }, '계속하기'),
-        el('button', { class: 'btn', on: { click: () => (sfx.tap(), goVillage()) } }, '마을로 돌아가기'),
       ),
       resetMineBtn(),
       el('button', { class: 'link-btn', on: { click: () => (sfx.tap(), S.admin ? go('npcadmin') : openAdminLogin()) } }, S.admin ? '관리자: 마을 사람 풍등 고치기' : '관리자'),
@@ -634,15 +636,15 @@ window.addEventListener(
 // ───────────────────────── 시작 화면 ─────────────────────────
 
 function renderStart() {
-  // 가운데에 세로로 네 개: [게임 시작] [내 풍등] [밤하늘] [마을로] (오른쪽 위 톱니 = 설정)
-  // 시작 화면에서는 늘 처음부터 새로 만든다
+  // 아래쪽에 세로로 세 개 (얼음 썰매 메뉴와 같은 크기·간격): [게임 시작](주 버튼, 빨강) [내 풍등] [밤하늘](보조, 크림)
+  // 마을로 가기는 위 줄 오른쪽 [나가기]. 시작 화면에서는 늘 처음부터 새로 만든다
+  const item = (cls, icon, label, fn) => el('button', { class: `btn ${cls}`, on: { click: fn } }, pixIcon(icon, 20), el('span', {}, label));
   const inner = el(
     'div',
     { class: 'tray-inner start-menu' },
-    el('button', { class: 'btn go', on: { click: () => startMaking(true) } }, '게임 시작'),
-    el('button', { class: 'btn go', on: { click: () => ((S.returnTo = 'start'), go('box')) } }, '내 풍등'),
-    el('button', { class: 'btn go', on: { click: () => ((S.returnTo = 'start'), go('sky')) } }, '밤하늘'),
-    el('button', { class: 'btn go', on: { click: () => (sfx.tap(), goVillage()) } }, '마을로'),
+    item('go', 'hammer', '게임 시작', () => startMaking(true)),
+    item('sub', 'lantern', '내 풍등', () => ((S.returnTo = 'start'), go('box'))),
+    item('sub', 'sparkle', '밤하늘', () => ((S.returnTo = 'start'), go('sky'))),
   );
   tray.replaceChildren(inner);
 }
@@ -1853,8 +1855,7 @@ function startSky() {
     el('button', { class: 'btn', on: { click: back } }, '이전'),
     el('button', { class: 'btn go', on: { click: () => ((S.returnTo = 'start'), startMaking(true)) } }, '새 풍등 만들기'),
     el('button', { class: 'btn', on: { click: () => ((S.returnTo = 'sky'), go('box')) } }, '내 풍등'),
-    el('button', { class: 'btn navy', on: { click: () => (saveNow(), exitToVillage() || go('start')) } }, '마을로'),
-  );
+  ); // 마을로 가기는 위 줄 [나가기] (아래 [마을로]는 겹쳐서 뺐다)
   ui.id = 'skyui';
   app.append(status, ui);
   // 내 풍등(가운데) → 다른 사람들 (넓은 하늘에 양옆으로 퍼진다)
@@ -2139,7 +2140,7 @@ function startBox() {
   const grid = el('div', { class: 'box-list', style: { top: `${top}px`, bottom: '0px' } });
   grid.id = 'boxgrid';
   const list = store.loadMine();
-  if (!list.length) grid.append(el('div', { class: 'empty' }, '아직 만든 풍등이 없어요.', el('br'), '소원 공방에서 첫 풍등을 만들어 보세요!', el('br'), el('br'), el('button', { class: 'btn go', on: { click: () => startMaking(true) } }, '만들기')));
+  if (!list.length) grid.append(el('div', { class: 'empty' }, '아직 만든 풍등이 없어요.', el('br'), '첫 풍등을 만들어 보세요!', el('br'), el('br'), el('button', { class: 'btn go', on: { click: () => startMaking(true) } }, '만들기')));
   else grid.append(el('div', { class: 'box-count' }, `내 풍등 ${list.length}개`));
   const day = (t) => {
     const d = new Date(t);
