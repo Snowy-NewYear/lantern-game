@@ -232,10 +232,14 @@ let L = { vw: 390, vh: 800, P: 3 };
 function layout() {
   const vv = window.visualViewport;
   const sw = Math.round(vv ? vv.width : innerWidth);
-  const vh = Math.round(vv ? vv.height : innerHeight);
+  const fullH = Math.round(vv ? vv.height : innerHeight);
   // 언제나 세로 화면: PC 처럼 넓은 화면에서도 가운데 세로 판만 쓴다
-  const vw = Math.min(sw, 480, Math.round(vh * 0.6));
+  const vw = Math.min(sw, 480, Math.round(fullH * 0.6));
+  // 가운데 판(PC·넓은 창)은 폰 비율(390×844 ≈ 1:2.16)보다 길어지지 않게: 아주 긴 창에선 위아래를 남기고 가운데에
+  // (폰처럼 판이 화면을 꽉 채울 땐 그대로 전체 높이)
+  const vh = vw < sw ? Math.min(fullH, Math.round(vw * 2.16)) : fullH;
   document.documentElement.style.setProperty('--vvh', `${vh}px`);
+  document.documentElement.style.setProperty('--appt', `${Math.max(0, Math.round((fullH - vh) / 2))}px`);
   document.documentElement.style.setProperty('--appw', `${vw}px`);
   app.style.width = `${vw}px`;
   app.classList.toggle('boxed', vw < sw);
