@@ -434,7 +434,8 @@ function lotusGeometry() {
 // ───────────────────────── 초승달등 ─────────────────────────
 // 통통한 초승달이 서 있다. 몸통이 둥근 관처럼 볼록하고, 위로 두께가 살짝 보인다.
 
-function moonGeometry() {
+// 달: 가운데 세로 뼈대로 바깥 띠·안쪽 띠를 나눠 한지를 따로 붙인다 (2026-12-23 손그림). v3: 나누기 전(가운데 뼈대는 장식)
+function moonGeometry(v3 = false) {
   const O = { x: 0.12, y: 1.06, r: 1.0 };
   const I = { x: 0.62, y: 1.26, r: 0.84 };
   const inMoon = (x, y) => Math.hypot(x - O.x, y - O.y) <= O.r && Math.hypot(x - I.x, y - I.y) > I.r;
@@ -459,7 +460,7 @@ function moonGeometry() {
     yMin: O.y - O.r - 0.02,
     yMax: O.y + O.r + DEPTH + 0.02,
     xMax: 1.16,
-    faceCount: SEG + 1,
+    faceCount: v3 ? SEG + 1 : SEG * 2 + 1,
     at(x, y) {
       if (inMoon(x, y)) {
         const dO = Math.hypot(x - O.x, y - O.y);
@@ -480,11 +481,12 @@ function moonGeometry() {
         const ny = Math.sin(a) * (0.5 - tw);
         const shade = 0.72 + 0.28 * nz + 0.3 * (-nx * 0.55 + ny * 0.6);
         // 가운데 뼈대: 실제 거리로 재서 다른 뼈대와 같은 굵기 (예전엔 두꺼운 곳일수록 굵어졌다)
-        const ribLine = Math.abs(tw - 0.5) * thick < RIB * 0.5;
-        return { face: seg, shade, ribLine, su: 1.2 * Math.asin(Math.max(-1, Math.min(1, x / 1.2))), sv: O.y + O.r - y };
+        // v3에선 장식 선, 지금은 면 경계(바깥 띠 / 안쪽 띠)라 경계 뼈대로 저절로 그려진다
+        const ribLine = v3 && Math.abs(tw - 0.5) * thick < RIB * 0.5;
+        return { face: v3 ? seg : seg * 2 + (tw > 0.5 ? 1 : 0), shade, ribLine, su: 1.2 * Math.asin(Math.max(-1, Math.min(1, x / 1.2))), sv: O.y + O.r - y };
       }
       for (let t = 0.02; t <= DEPTH; t += 0.02) {
-        if (inMoon(x, y - t)) return { face: SEG, shade: 0.58 + 0.25 * (t / DEPTH), su: x, sv: -t };
+        if (inMoon(x, y - t)) return { face: v3 ? SEG : SEG * 2, shade: 0.58 + 0.25 * (t / DEPTH), su: x, sv: -t };
       }
       return null;
     },
@@ -584,14 +586,17 @@ const cache = new Map();
  *  W,H / face(Int16, -1 바깥) / shade(Float32) / rib(Uint8: 1 골조, 2 묶은 자리, 3 뒤쪽 고리)
  *  faceBox[f] = {ty0, ty1}  /  text {x0,x1,ty0,ty1}  /  baseTy 바닥 줄  /  burner {tx, ty}
  */
-export function geometry(id, res = TEX_S, split = false) {
-  // split: 2026-12-23 잠깐 쓰던 면 나누기 (비치는 뒤쪽 고리까지 면 경계). 그때 만든 풍등의 한지 번호를 옮길 때만 쓴다
-  const ck = `${id}|${res}|${split ? 'S' : ''}`;
+export function geometry(id, res = TEX_S, variant = false) {
+  // variant: 예전 면 나누기 (그때 만든 풍등의 한지 번호를 옮길 때만 쓴다)
+  //   true = split (pv 2, 비치는 뒤쪽 고리까지 경계) · 'v3' = pv 3 (달 가운데 뼈대가 장식)
+  const split = variant === true;
+  const v3 = variant === true || variant === 'v3';
+  const ck = `${id}|${res}|${variant === true ? 'S' : variant || ''}`;
   if (cache.has(ck)) return cache.get(ck);
   const TEX_S = res; // 이 해상도로 만든다
   CUR = res;
   const sh = SHAPE_BY_ID[id] ?? SHAPE_BY_ID[DEFAULT_SHAPE];
-  const geo = sh.kind === 'sym' ? symGeometry(sh) : sh.kind === 'roof' ? roofGeometry(sh) : sh.kind === 'flower' ? scaled(lotusGeometry(), 1.18) : sh.kind === 'moon' ? moonGeometry() : animalGeometry();
+  const geo = sh.kind === 'sym' ? symGeometry(sh) : sh.kind === 'roof' ? roofGeometry(sh) : sh.kind === 'flower' ? scaled(lotusGeometry(), 1.18) : sh.kind === 'moon' ? moonGeometry(v3) : animalGeometry();
   const W = Math.ceil(geo.xMax * 2 * TEX_S) + 4;
   const H = Math.ceil((geo.yMax - geo.yMin) * TEX_S) + 4;
   const x0 = -W / 2 / TEX_S;
@@ -811,12 +816,13 @@ export function geometry(id, res = TEX_S, split = false) {
 // 뼈대로 둘러싸이지 않아 뼈대 색으로 채우는 칸 (면 번호). 위 뚜껑 테두리 (2026-12-23 손그림 기준)
 const CAP_FRAME = { wish: [0], square: [0], round: [0] };
 
-/** 지금 면마다 split 판(2026-12-23 잠깐) 면 번호: 같은 자리 텍셀이 가장 많이 겹치는 것 */
+/** 지금 면마다 예전 판의 면 번호: 같은 자리 텍셀이 가장 많이 겹치는 것. variant: true(pv 2) · 'v3'(pv 3) */
 const splitCache = new Map();
-export function splitFaceMap(id) {
-  if (splitCache.has(id)) return splitCache.get(id);
+export function splitFaceMap(id, variant = true) {
+  const key = `${id}|${variant}`;
+  if (splitCache.has(key)) return splitCache.get(key);
   const a = geometry(id);
-  const b = geometry(id, TEX_S, true);
+  const b = geometry(id, TEX_S, variant);
   const votes = Array.from({ length: a.faceCount }, () => new Map());
   for (let i = 0; i < a.W * a.H; i++) {
     const f = a.face[i];
@@ -824,7 +830,7 @@ export function splitFaceMap(id) {
     if (f >= 0 && o >= 0) votes[f].set(o, (votes[f].get(o) || 0) + 1);
   }
   const map = votes.map((m) => [...m.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? -1);
-  splitCache.set(id, map);
+  splitCache.set(key, map);
   return map;
 }
 

@@ -16,7 +16,7 @@ export function newDesign(shape = DEFAULT_SHAPE) {
   const tb = g.text;
   return {
     v: 2,
-    pv: 3,
+    pv: 4,
     shape,
     papers: new Array(g.faceCount).fill(-1),
     motifs: [],
@@ -72,8 +72,8 @@ export function sanitizeDesign(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const shape = SHAPE_BY_ID[r.shape] ? r.shape : DEFAULT_SHAPE;
   const g = geometry(shape);
-  // pv: 면 나누기 판. 없음·3 = 뼈대 칸 그대로(지금). 2 = 2026-12-23 잠깐 쓰던 판(비치는 뒤쪽 고리까지 경계) → 지금 면으로 옮긴다
-  const lmap = r.pv === 2 ? splitFaceMap(shape) : null;
+  // pv: 면 나누기 판. 4 = 지금. 없음·3 = 달 가운데 뼈대가 장식이던 판(달만 다르다). 2 = 2026-12-23 잠깐 쓰던 판(비치는 뒤쪽 고리까지 경계)
+  const lmap = r.pv === 4 ? null : r.pv === 2 ? splitFaceMap(shape) : shape === 'moon' ? splitFaceMap(shape, 'v3') : null;
   const papers = new Array(g.faceCount).fill(-1).map((_, i) => {
     const p = Array.isArray(r.papers) ? r.papers[lmap ? lmap[i] : i] : -1;
     return Number.isInteger(p) && p >= 0 && p < HANJI.length ? p : -1;
@@ -104,7 +104,7 @@ export function sanitizeDesign(raw) {
     shape,
     papers,
     motifs,
-    pv: 3,
+    pv: 4,
     ...npcExtras(lmap ? { ...r, gradFaces: remapFaces(r.gradFaces, lmap) } : r, g),
     text: {
       t: str(t.t, LIMITS.PHRASE),
