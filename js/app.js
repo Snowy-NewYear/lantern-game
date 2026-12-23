@@ -232,10 +232,14 @@ let L = { vw: 390, vh: 800, P: 3 };
 function layout() {
   const vv = window.visualViewport;
   const sw = Math.round(vv ? vv.width : innerWidth);
-  const vh = Math.round(vv ? vv.height : innerHeight);
+  const fullH = Math.round(vv ? vv.height : innerHeight);
   // 언제나 세로 화면: PC 처럼 넓은 화면에서도 가운데 세로 판만 쓴다
-  const vw = Math.min(sw, 480, Math.round(vh * 0.6));
+  const vw = Math.min(sw, 480, Math.round(fullH * 0.6));
+  // 가운데 판(PC·넓은 창)은 폰 비율(390×844 ≈ 1:2.16)보다 길어지지 않게: 아주 긴 창에선 위아래를 비우고 가운데에
+  // (폰처럼 판이 화면을 꽉 채울 땐 그대로 전체 높이). 판 안 자리는 모두 판 기준(appY)으로 잰다
+  const vh = vw < sw ? Math.min(fullH, Math.round(vw * 2.16)) : fullH;
   document.documentElement.style.setProperty('--vvh', `${vh}px`);
+  document.documentElement.style.setProperty('--appt', `${Math.max(0, Math.round((fullH - vh) / 2))}px`);
   document.documentElement.style.setProperty('--appw', `${vw}px`);
   app.style.width = `${vw}px`;
   app.classList.toggle('boxed', vw < sw);
@@ -260,13 +264,25 @@ function layout() {
   if (scene) scene.resize?.();
 }
 
+/** 화면 좌표(clientY) → 가운데 판 안 좌표 (긴 PC 창에선 판이 위아래 가운데에 놓인다) */
+function appY(y) {
+  return y - app.getBoundingClientRect().top;
+}
+/** 요소의 위·아래 끝을 판 안 좌표로 */
+function relTop(e) {
+  return appY(e.getBoundingClientRect().top);
+}
+function relBottom(e) {
+  return appY(e.getBoundingClientRect().bottom);
+}
+
 /** 풍등이 놓일 자리 = 위 제목 아래 ~ 아래 쟁반 위 */
 function placeStage() {
-  const top = $('#top').getBoundingClientRect().bottom + 34;
+  const top = relBottom($('#top')) + 34;
   let bottom;
-  if (S.screen === 'wish') bottom = panel.getBoundingClientRect().top - 4;
+  if (S.screen === 'wish') bottom = relTop(panel) - 4;
   else if (S.screen === 'start' || S.screen === 'prep') bottom = L.vh - 72; // 시작·준비: 아래 판 없이 버튼만 떠 있으니 공방 높이를 고정
-  else bottom = tray.offsetHeight ? tray.getBoundingClientRect().top + 2 : L.vh;
+  else bottom = tray.offsetHeight ? relTop(tray) + 2 : L.vh;
   {
     const h = Math.max(S.screen === 'wish' ? 90 : 140, bottom - top);
     view.place({ x: 0, y: bottom - h, w: L.vw, h }, L.P);
@@ -781,7 +797,7 @@ function trayPrep() {
     const br = bgC.getBoundingClientRect();
     const ar = app.getBoundingClientRect();
     const w = winRect && { x: br.left - ar.left + winRect.x * L.P, y: br.top - ar.top + winRect.y * L.P, w: winRect.w * L.P, h: winRect.h * L.P };
-    const top = w ? w.y + w.h * 0.22 : $('#top').getBoundingClientRect().bottom + 70;
+    const top = w ? w.y + w.h * 0.22 : relBottom($('#top')) + 70;
     const side = w ? { left: `${w.x + 6}px`, right: `${ar.width - (w.x + w.w) + 6}px` } : {};
     app.append(el('div', { class: `prep-msg${kicker ? ' q' : ''}`, id: 'prepmsg', style: { top: `${top}px`, ...side } }, kicker ? el('span', { class: 'pm-kicker' }, kicker) : null, text));
   };
@@ -1283,6 +1299,7 @@ function stampBlock(k, color) {
 function stampFx(k, ci, x, y, btn, done) {
   const fx = $('#fx');
   x -= app.getBoundingClientRect().left; // 넓은 화면에서는 가운데 세로 판 기준
+  y = appY(y);
   btn?.classList.remove('dip');
   void btn?.offsetWidth;
   btn?.classList.add('dip');
@@ -1314,12 +1331,13 @@ function paperFx(k, ci, x, y, btn, done) {
   const fx = $('#fx');
   const appL = app.getBoundingClientRect().left;
   x -= appL;
+  y = appY(y);
   const cv = thumb(k, INK[ci].hex);
   cv.className = 'fx-paper';
   const sc = L.P;
   const r = btn?.getBoundingClientRect() || { left: x, top: y + 100, width: 0, height: 0 };
   const sx = r.left + r.width / 2 - appL;
-  const sy = r.top + r.height / 2;
+  const sy = appY(r.top + r.height / 2);
   Object.assign(cv.style, { width: `${cv.width * sc}px`, height: `${cv.height * sc}px`, left: `${x - (cv.width * sc) / 2}px`, top: `${y - (cv.height * sc) / 2}px`, transform: `translate(${sx - x}px, ${sy - y}px) rotate(-25deg) scale(.6)` });
   fx.append(cv);
   sfx.unfold();
@@ -1552,8 +1570,8 @@ function renderWish() {
 /** 한마디 남기기 화면 위쪽: 끈에 매달린 쪽지 미리보기 */
 function drawTagPreview() {
   if (S.screen !== 'wish') return;
-  const top = $('#steps').getBoundingClientRect().bottom + 2;
-  const bottom = panel.getBoundingClientRect().top - 6;
+  const top = relBottom($('#steps')) + 2;
+  const bottom = relTop(panel) - 6;
   const avail = Math.max(60, bottom - top);
   // 마을 도트 크기(L.P)로, 쪽지가 빈 높이를 거의 채우게 키운다 (쪽지 16×36 + 끈 4 칸 기준)
   //  폭은 가운데에서 왼쪽 문방구 끝(x 37)·오른쪽 붓통(x 104)까지 2칸씩 띄운 만큼 (scenes.js drawDeskProps)
@@ -1612,7 +1630,7 @@ function centerText() {
 
 function sizeWishPanel() {
   if (S.screen !== 'wish') return;
-  const top = $('#steps').getBoundingClientRect().bottom + 4;
+  const top = relBottom($('#steps')) + 4;
   const avail = L.vh - top;
   const kb = window.visualViewport && window.visualViewport.height < window.innerHeight * 0.8;
   // 키보드가 올라오면 풍등 미리보기를 줄이고 입력칸을 살린다
@@ -1944,13 +1962,13 @@ function startSky() {
   tray.replaceChildren();
   const sk = new SkyScene(bgC, hiC, skyC);
   scene = sk;
-  const topPad = Math.round(($('#top').getBoundingClientRect().bottom + 30) / L.P);
+  const topPad = Math.round((relBottom($('#top')) + 30) / L.P);
   sk.init(bgC.width, bgC.height, topPad, Math.round(bgC.height * 0.42));
   sk.setBackdrop(playerAnimal());
   wind(true);
   // 풍등은 하루(24시간) 동안 하늘에 떠 있다가 내려온다
   const flown = store.loadMine().filter((r) => r.flown && Date.now() - r.flown < LIFE_MS);
-  const status = el('div', { class: 'status', style: { top: `calc(${$('#top').getBoundingClientRect().bottom + 4}px)` } }, '');
+  const status = el('div', { class: 'status', style: { top: `calc(${relBottom($('#top')) + 4}px)` } }, '');
   status.id = 'skystatus';
   const ui = el(
     'div',
@@ -1999,7 +2017,7 @@ function startSky() {
     });
   isLoggedIn().then((on) => {
     if (on || scene !== sk || !mineItems.length) return;
-    const note = el('div', { class: 'status guest-note', style: { top: `calc(${$('#top').getBoundingClientRect().bottom + 34}px)` } }, '손님 풍등은 나만 볼 수 있어요');
+    const note = el('div', { class: 'status guest-note', style: { top: `calc(${relBottom($('#top')) + 34}px)` } }, '손님 풍등은 나만 볼 수 있어요');
     note.id = 'guestnote';
     status.after(note);
   });
@@ -2239,7 +2257,7 @@ function startBox() {
   sk.setBackdrop(playerAnimal());
   sk.setItems([]);
   scene = sk;
-  const top = $('#top').getBoundingClientRect().bottom + 4;
+  const top = relBottom($('#top')) + 4;
   const grid = el('div', { class: 'box-list', style: { top: `${top}px`, bottom: '0px' } });
   grid.id = 'boxgrid';
   const list = store.loadMine();
@@ -2403,7 +2421,7 @@ function startNpcAdmin() {
   sk.setBackdrop(playerAnimal());
   sk.setItems([]);
   scene = sk;
-  const top = $('#top').getBoundingClientRect().bottom + 4;
+  const top = relBottom($('#top')) + 4;
   const grid = el('div', { class: 'box-grid npc-grid', style: { top: `${top}px`, bottom: '0px' } });
   grid.id = 'npcgrid';
   app.append(grid);
