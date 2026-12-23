@@ -83,7 +83,7 @@ function villageStrip(W, h, seed, near) {
 
 export class FlyScene {
   constructor(canvas, design, others = [], hi = null, mates = []) {
-    this.mateDesigns = mates; // 함께 날아오르는 마을 사람 풍등 디자인
+    this.mateDesigns = mates; // 하늘에 먼저 떠 있는 마을 사람 풍등 디자인
     this.c = canvas;
     this.g = canvas.getContext('2d');
     this.hi = hi; // 풍등만 두 배 촘촘하게 그리는 겹 캔버스
@@ -115,18 +115,25 @@ export class FlyScene {
       const K = this.hi ? Math.max(1, Math.round(this.hi.width / this.c.width)) : 1;
       return { spr: lanternSprite(o.design, { S: Math.round((6 + depth * 6) * 0.8 * K), px: 1, light: 1, pad: 6 * K }), x: r() * W, y: this.worldH - H * (1.05 + r() * 1.1), depth, p: r() * 6, v: 0.6 + r() };
     });
-    // 함께 날아오르는 마을 사람 풍등: 내 풍등을 놓으면 마을 곳곳(지붕 뒤·양옆)에서 하나씩 떠오른다
+    // 마을 사람 풍등: 처음부터 하늘에 떠 있다 (첫 화면 하늘 곳곳, 천천히 흔들리며 아주 조금씩 올라간다)
     const rm = rng(31 + Math.floor(Math.random() * 1000));
-    const spots = [0.16, 0.84, 0.33, 0.67, 0.08, 0.92];
+    // 첫 화면 하늘에 4개, 풍등이 올라가며 보이는 높은 하늘에 나머지를 골고루 (빈 하늘이 없게)
+    const spots = [0.16, 0.84, 0.36, 0.64, 0.12, 0.88, 0.5, 0.25, 0.75, 0.08, 0.92, 0.42];
+    const skyTop = this.worldH - H; // 첫 화면 맨 위 (월드 좌표)
+    const nHigh = Math.max(1, Math.min(spots.length, this.mateDesigns.length) - 4);
+    const yAt = (i) =>
+      i < 4
+        ? skyTop + H * (i < 2 ? 0.42 : 0.52) // 마을 지붕 위
+        : H * 0.35 + ((i - 4 + 0.5) / nHigh) * (skyTop + H * 0.2 - H * 0.35); // 위 하늘 ~ 첫 화면 위쪽까지 층층이
     const K2 = this.hi ? Math.max(1, Math.round(this.hi.width / this.c.width)) : 1;
     this.mates = this.mateDesigns.slice(0, spots.length).map((d, i) => {
       const depth = 0.35 + rm() * 0.45; // 멀수록 작고 옅다
       return {
         spr: lanternSprite(d, { S: Math.round((4.2 + depth * 3.6) * K2), px: 1, light: 1, pad: 6 * K2 }), // 내 풍등(12.8→7.2)보다 작게
         x: W * spots[i] + (rm() - 0.5) * 14,
-        y0: this.ground - 26 - rm() * 34, // 마을 지붕 뒤쯤에서
-        delay: 0.5 + i * 0.6 + rm() * 0.4,
-        speed: 22 + depth * 14 + rm() * 6,
+        // 위쪽 설명 글자(화면 위 30%쯤) 아래, 마을 지붕 위 하늘에. 양옆 것은 조금 더 높게
+        y0: yAt(i) + (rm() - 0.5) * H * 0.08,
+        speed: 0.8 + depth * 1.2, // 아주 천천히 올라간다
         depth,
         p: rm() * 6,
       };
@@ -139,7 +146,11 @@ export class FlyScene {
 
   buildVillage() {
     const { W, H } = this;
-    const h = Math.round(H * 0.62);
+    // 마을 그림 높이: 키 큰 나무(소나무·매화) 꼭대기가 그림 위쪽에서 잘리지 않을 만큼 더 높게
+    const base = Math.round(H * 0.62);
+    const gy0 = base - Math.round(H * 0.2);
+    const tall = Math.max(this.a.pine ? this.a.pine.height + Math.round(H * 0.03) : 0, this.a.plum ? this.a.plum.height + Math.round(H * 0.02) : 0);
+    const h = base + Math.max(0, tall - gy0 + 2);
     const c = document.createElement('canvas');
     c.width = W;
     c.height = h;
@@ -242,19 +253,15 @@ export class FlyScene {
       hg.drawImage(b.spr, Math.round(x * K - b.spr.width / 2), Math.round(y * K - b.spr.height / 2));
       hg.globalAlpha = 1;
     }
-    // 함께 날아오르는 마을 사람 풍등 (내 풍등 뒤, 천천히 나타나며 올라간다)
-    if (!held) {
-      for (const m of this.mates || []) {
-        const rt = this.rise - m.delay;
-        if (rt <= 0) continue;
-        const wy = m.y0 - (rt * m.speed + Math.min(rt, 3) * 4);
-        const y = wy - cam + Math.sin(t * 0.7 + m.p) * 2;
-        const x = m.x + Math.sin(t * 0.4 + m.p) * 5;
-        if (y < -40 || y > H + 20) continue;
-        hg.globalAlpha = Math.min(1, rt / 0.9) * (0.6 + m.depth * 0.4);
-        hg.drawImage(m.spr, Math.round(x * K - m.spr.width / 2), Math.round(y * K - m.spr.height / 2));
-        hg.globalAlpha = 1;
-      }
+    // 하늘에 먼저 떠 있는 마을 사람 풍등 (내 풍등 뒤)
+    for (const m of this.mates || []) {
+      const wy = m.y0 - t * m.speed;
+      const y = wy - cam + Math.sin(t * 0.7 + m.p) * 2;
+      const x = m.x + Math.sin(t * 0.4 + m.p) * 5;
+      if (y < -40 || y > H + 20) continue;
+      hg.globalAlpha = Math.min(1, t / 0.8) * (0.6 + m.depth * 0.4);
+      hg.drawImage(m.spr, Math.round(x * K - m.spr.width / 2), Math.round(y * K - m.spr.height / 2));
+      hg.globalAlpha = 1;
     }
     const S = (held ? 12.8 : Math.max(7.2, 12.8 - this.rise * 0.9)) * K; // 예전의 80% 크기
     const Sq = Math.round(S);

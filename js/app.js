@@ -465,7 +465,7 @@ function go(screen, opts = {}) {
     scene = null;
     wind(false);
   }
-  for (const id of ['#flyui', '#skyui', '#skystatus', '#guestnote', '#boxgrid', '#boxbar', '#npcgrid', '#reflect', '#tagprev', '#sizepad']) $(id)?.remove();
+  for (const id of ['#flyui', '#skyui', '#skystatus', '#guestnote', '#boxgrid', '#boxbar', '#npcgrid', '#reflect', '#tagprev', '#sizepad', '#flymsg']) $(id)?.remove();
   clearTimeout(prepTimer);
   prepTimers.forEach(clearTimeout);
   prepTimers = [];
@@ -1045,7 +1045,7 @@ function trayDecor() {
   };
   const page = (dir) => {
     sfx.tap();
-    list.scrollBy({ left: dir * Math.max(80, list.clientWidth - 70), behavior: 'smooth' });
+    list.scrollBy({ left: dir * (list.clientWidth - 4 + 6), behavior: 'smooth' }); // 칸 수만큼 한 쪽씩
   };
   arrowL.onclick = () => page(-1);
   arrowR.onclick = () => page(1);
@@ -1063,7 +1063,16 @@ function trayDecor() {
   );
   const wrap = el('div', { class: 'stamps-wrap', style: { display: m ? 'none' : '' } }, list, arrowL, arrowR);
   inner.append(wrap);
-  requestAnimationFrame(syncArrows);
+  // 도장 칸 너비: 한 줄에 들어가는 만큼(최소 58px) 칸을 나눠 가로로 꽉 채운다. 넘기면 한 쪽씩
+  const fitStamps = () => {
+    const cw = list.clientWidth - 4; // 좌우 안쪽 여백 2px씩
+    if (cw <= 0) return;
+    const GAP = 6;
+    const per = Math.max(1, Math.floor((cw + GAP) / (58 + GAP)));
+    list.style.setProperty('--stw', `${Math.floor(((cw - GAP * (per - 1)) / per) * 10) / 10}px`);
+    syncArrows();
+  };
+  requestAnimationFrame(fitStamps);
   // 3줄: (고른 문양) 크기·회전·복제·삭제 | (평소) 취소·초기화
   if (m) {
     const edit = (fn) => () => {
@@ -1792,11 +1801,11 @@ async function startFly() {
     .filter((r) => r.flown)
     .slice(0, 8)
     .map((r) => ({ design: r.design }));
-  // 마을 사람 풍등이 곳곳에서 함께 날아오른다 (관리자가 고친 디자인이 있으면 그것, 없으면 기본 그림)
+  // 마을 사람 풍등이 하늘 곳곳에 이미 떠 있다 (관리자가 고친 디자인이 있으면 그것, 없으면 기본 그림)
   const mates = npcList(npcOverrides)
     .map((n) => n.design || npcDesign(n.key))
     .sort(() => Math.random() - 0.5)
-    .slice(0, 6);
+    .slice(0, 12);
   const fs = new FlyScene(bgC, S.design, others, hiC, mates);
   scene = fs;
   await fs.init(bgC.width, bgC.height, playerAnimal());
@@ -1810,6 +1819,9 @@ async function startFly() {
   const ui = el('div', { class: 'sky-ui fly-ui' }, gauge, btn, flyBack);
   ui.id = 'flyui';
   app.append(ui);
+  // 가운데 안내 (준비 화면 질문과 같은 글꼴·효과): 불이 다 붙으면 사라진다
+  const guide = el('div', { class: 'prep-msg q fly-msg', id: 'flymsg', style: { top: `${relBottom($('#top')) + Math.round(L.vh * 0.14)}px` } }, '불꽃을 꾹 눌러서', el('br'), '풍등을 띄워보세요!');
+  app.append(guide);
   const HOLD = 2.2;
   let down = false;
   let v = 0;
@@ -1846,6 +1858,8 @@ async function startFly() {
     setHeader('풍등 날리기', v > 0 ? '따뜻한 공기가 차올라요' : '불꽃을 꾹 눌러요');
     if (v >= 1) {
       lift();
+      guide.classList.add('out');
+      setTimeout(() => guide.remove(), 900);
       fs.setLit();
       ui.classList.add('lit');
       sfx.bell();
