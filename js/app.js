@@ -174,7 +174,24 @@ window.addEventListener('pagehide', saveNow);
 
 function snapshot() {
   S.hist.push(JSON.stringify(S.design));
-  if (S.hist.length > 60) S.hist.shift();
+  if (S.hist.length > 60) {
+    S.hist.shift();
+    if (selMark != null) selMark = Math.max(0, selMark - 1);
+  }
+}
+
+// 문양 하나를 고른 동안(놓기·옮기기·크기·돌리기·색…)의 기록은 [완료]하면 한 칸으로 합친다.
+// → 완료 뒤 [↶ 취소]는 그 문양을 놓기(고르기) 전으로 한 번에 돌아간다 (지나온 자리를 하나씩 거치지 않게)
+let selMark = null; // 문양을 고르기 시작했을 때의 기록 길이
+function endSel() {
+  if (S.sel && selMark != null && S.hist.length > selMark + 1) S.hist.length = selMark + 1;
+  selMark = null;
+  S.sel = null;
+}
+/** 문양 고르기 시작. mark = 그 전 기록 길이 (새로 놓을 땐 놓기 전 길이) */
+function beginSel(id, mark = S.hist.length) {
+  S.sel = id;
+  selMark = mark;
 }
 function commit(fn, { snap = true } = {}) {
   if (snap) snapshot();
@@ -188,7 +205,8 @@ function undo() {
   const prev = S.hist.pop();
   if (!prev) return toast('되돌릴 작업이 없어요');
   S.design = sanitizeDesign(JSON.parse(prev));
-  if (S.sel && !S.design.motifs.some((m) => m.id === S.sel)) S.sel = null;
+  if (selMark != null && S.hist.length < selMark) selMark = null; // 고르기 전까지 되돌아갔다
+  if (S.sel && !S.design.motifs.some((m) => m.id === S.sel)) (S.sel = null), (selMark = null);
   view.setDesign(S.design);
   sfx.wood();
   persist();
@@ -412,7 +430,7 @@ function go(screen, opts = {}) {
   }
   const info = INFO[screen];
   setHeader(info.title, info.guide);
-  S.sel = null;
+  endSel();
   view.selIdx = -1;
   view.mode = screen === 'shape' ? 'frame' : 'paper';
   // 준비·소원 화면엔 아직 풍등이 없다. 소원 쪽지는 완성부터 풍등 밑에 단다
@@ -1000,7 +1018,7 @@ function trayDecor() {
     const band = isBand(m.k);
     // 아이콘 버튼 한 줄 (칸을 고르게 나눠 꽉 채운다). 띠는 돌리기·뒤집기가 없다
     const ib = (ico, label, fn, on = false) => el('button', { class: `btn ed ${on ? 'go' : ''}`, 'aria-label': label, title: label, on: { click: fn } }, pixIcon(ico));
-    const del = () => (commit((d) => (d.motifs = d.motifs.filter((x) => x.id !== m.id))), (S.sel = null), sfx.paper(), trayDecor());
+    const del = () => (commit((d) => (d.motifs = d.motifs.filter((x) => x.id !== m.id))), endSel(), sfx.paper(), trayDecor());
     // 한 칸 앞으로 (보는 쪽으로): 그리는 순서에서 바로 뒤 문양과 자리를 바꾼다
     const idx = S.design.motifs.findIndex((x) => x.id === m.id);
     const frontBtn = ib(
@@ -1024,7 +1042,7 @@ function trayDecor() {
         frontBtn,
         ib('trash', '삭제', del),
         ib('undo', '되돌리기', undo),
-        ib('check', '완료', () => ((S.sel = null), sfx.tap(), trayDecor()), true),
+        ib('check', '완료', () => (endSel(), sfx.tap(), trayDecor()), true),
       ),
     );
   } else {
@@ -1099,12 +1117,14 @@ function sizeSteps(m, band) {
 function duplicateMotif(m) {
   if (S.design.motifs.length >= LIMITS.MOTIFS) return toast(`문양은 ${LIMITS.MOTIFS}개까지 붙일 수 있어요`);
   const id = uid();
+  endSel(); // 복사 전 문양의 기록은 합치고, 복사한 문양은 새 문양으로 고른다
+  const mark = S.hist.length;
   commit((d) => {
     const src = d.motifs.find((x) => x.id === m.id);
     const band = isBand(src.k);
     d.motifs.push({ ...src, id, x: band ? src.x : Math.min(0.92, src.x + 0.08), y: Math.min(0.95, src.y + (band ? 0.08 : 0.06)) });
   });
-  S.sel = id;
+  beginSel(id, mark);
   sfx.stamp();
   buzz(18);
   trayDecor();
@@ -1152,8 +1172,10 @@ function placeMotif(k, btn) {
   const target = view.projectUV(u, m.y);
   const [tx, ty] = view.toClient(target.x, target.y);
   const finish = () => {
+    endSel(); // 고르던 문양이 있으면 그 기록부터 합친다
+    const mark = S.hist.length; // 놓기 전
     commit((d) => d.motifs.push(m));
-    S.sel = m.id;
+    beginSel(m.id, mark);
     trayDecor();
   };
   if (isSprite(k)) paperFx(k, m.c, tx, ty, btn, finish);
@@ -1565,7 +1587,8 @@ canvas.addEventListener('pointerdown', (e) => {
       const b = view.motifBox(m);
       if (!b || ax < b.x0 || ax > b.x1 || ay < b.y0 || ay > b.y1) continue;
       if (S.sel !== m.id) {
-        S.sel = m.id;
+        endSel();
+        beginSel(m.id);
         sfx.tap();
         trayDecor();
       }
@@ -1660,7 +1683,7 @@ canvas.addEventListener('pointercancel', endPointer);
 
 function tapLantern(ax, ay) {
   if (S.screen === 'decor' && S.sel) {
-    S.sel = null;
+    endSel();
     trayDecor();
   }
 }
