@@ -8,6 +8,7 @@
 
 // 마을 그림과 같은 도트 크기: 풍등 한 단위 = 28칸 (화면에서 마을 픽셀 한 칸 = 풍등 한 칸)
 export const TEX_S = 28;
+const BASE_RES = 28; // 한지 칸 번호의 기준 해상도
 let CUR = TEX_S; // 지금 만드는 해상도 (밤하늘처럼 작게 그릴 때는 더 성기게)
 const ELL = 0.16; // 고리가 휘는 정도 (위에서 내려다보는 정도)
 const D2R = Math.PI / 180;
@@ -593,6 +594,9 @@ export function geometry(id, res = TEX_S, variant = false) {
   const v3 = variant === true || variant === 'v3';
   const ck = `${id}|${res}|${variant === true ? 'S' : variant || ''}`;
   if (cache.has(ck)) return cache.get(ck);
+  // 한지 칸 번호는 언제나 기본 해상도(28) 칸을 따른다: 작게 그릴 때(밤하늘·날리기·내 풍등) 칸이 합쳐지거나
+  // 순서가 바뀌어 한지 색이 엉뚱한 칸에 붙던 것을 막는다
+  const base = res !== BASE_RES ? geometry(id, BASE_RES, variant) : null;
   const TEX_S = res; // 이 해상도로 만든다
   CUR = res;
   const sh = SHAPE_BY_ID[id] ?? SHAPE_BY_ID[DEFAULT_SHAPE];
@@ -736,11 +740,35 @@ export function geometry(id, res = TEX_S, variant = false) {
     q = nq;
   }
   for (let i = 0; i < N; i++) if (face[i] === -2) face[i] = -1;
-  const faceCount = nf + (frameOnlyNew.size ? 1 : 0);
+  let faceCount = nf + (frameOnlyNew.size ? 1 : 0);
   const noDecorNew = new Set([...frameOnlyNew]);
   sizes.forEach((_, k) => {
     if (remap[k] >= 0 && noDecorOld.has(majority[k])) noDecorNew.add(remap[k]);
   });
+  if (base) {
+    // 이 해상도의 칸마다 같은 자리 기본 칸 번호를 투표로 정한다 (텍셀 가운데의 실제 좌표로 맞춘다)
+    const bx0 = -base.W / 2 / BASE_RES;
+    const byTop = geo.yMax + 3 / BASE_RES;
+    const votes = Array.from({ length: faceCount }, () => new Map());
+    for (let i = 0; i < N; i++) {
+      const f = face[i];
+      if (f < 0) continue;
+      const wx = x0 + ((i % W) + 0.5) / TEX_S;
+      const wy = yTop - (((i / W) | 0) + 0.5) / TEX_S;
+      const bx = Math.floor((wx - bx0) * BASE_RES);
+      const by = Math.floor((byTop - wy) * BASE_RES);
+      if (bx < 0 || by < 0 || bx >= base.W || by >= base.H) continue;
+      const o = base.face[by * base.W + bx];
+      if (o >= 0) votes[f].set(o, (votes[f].get(o) || 0) + 1);
+    }
+    const to = votes.map((m) => [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1);
+    for (let i = 0; i < N; i++) if (face[i] >= 0) face[i] = to[face[i]];
+    faceCount = base.faceCount;
+    frameOnlyNew.clear();
+    for (const f of base.frameOnly) frameOnlyNew.add(f);
+    noDecorNew.clear();
+    for (const f of base.noDecor) noDecorNew.add(f);
+  }
 
   const faceBox = Array.from({ length: faceCount }, () => ({ ty0: 1e9, ty1: -1 }));
   for (let i = 0; i < N; i++) {
@@ -754,7 +782,7 @@ export function geometry(id, res = TEX_S, variant = false) {
   // 뼈대로 둘러싸이지 않은 칸(뚜껑 테두리 등)은 한지를 붙이지 않고 뼈대 색으로 채운다. 면 번호는 그대로 둔다
   if (!split) {
     for (const f of CAP_FRAME[sh.id] || []) {
-      if (f >= nf) continue;
+      if (f >= faceCount) continue;
       for (let i = 0; i < N; i++) if (face[i] === f) rib[i] = 1;
       frameOnlyNew.add(f);
       noDecorNew.add(f);
@@ -766,7 +794,8 @@ export function geometry(id, res = TEX_S, variant = false) {
   const visTotal = vis.reduce((a, b) => a + b, 0);
   const minVis = Math.max(Math.round(22 * (TEX_S / 28) ** 2), visTotal * 0.012);
   const optional = new Set();
-  vis.forEach((v, f) => !frameOnlyNew.has(f) && v < minVis && optional.add(f));
+  if (base) for (const f of base.optional) optional.add(f); // 안 붙여도 되는 칸도 기본 해상도 기준
+  else vis.forEach((v, f) => !frameOnlyNew.has(f) && v < minVis && optional.add(f));
   // 칸마다 가장 많이 맞닿은 옆 칸 (뼈대 너머 3칸까지 본다)
   const near = Array.from({ length: faceCount }, () => new Map());
   for (let i = 0; i < N; i++) {
@@ -782,7 +811,7 @@ export function geometry(id, res = TEX_S, variant = false) {
       if (o >= 0 && o !== f && !frameOnlyNew.has(o)) near[f].set(o, (near[f].get(o) || 0) + 1);
     }
   }
-  const nearFace = near.map((m) => [...m.entries()].sort((a, b) => b[1] - a[1]).find((e) => !optional.has(e[0]))?.[0] ?? [...m.keys()][0] ?? -1);
+  const nearFace = base ? base.nearFace : near.map((m) => [...m.entries()].sort((a, b) => b[1] - a[1]).find((e) => !optional.has(e[0]))?.[0] ?? [...m.keys()][0] ?? -1);
   const ta = geo.textArea();
   const g = {
     id: sh.id,
