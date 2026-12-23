@@ -2716,3 +2716,12 @@ body {
 .stamp .face {
   width: 100%; /* 칸 너비만큼 넓게: 도장 줄이 가로로 꽉 찬다 */
 }
+/* 분류 탭: 버튼이 줄을 가로로 꽉 채운다 (글자 길이만큼 기본 폭 + 남는 폭을 고르게 나눔) */
+.tabs {
+  grid-template-columns: repeat(6, auto);
+  justify-content: stretch;
+}
+.tabs .mini {
+  width: 100%;
+  padding: 0 4px;
+}

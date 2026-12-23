@@ -7,7 +7,7 @@
 
 import { DEFAULT_SHAPE, geometry, splitFaceMap, SHAPE_BY_ID } from './shapes.js';
 import { HANJI, INK } from './palette.js';
-import { MOTIFS } from './motifs.js';
+import { MOTIFS, OLD_INK } from './motifs.js';
 
 export const LIMITS = { PHRASE: 40, MOTIFS: 40 };
 
@@ -16,7 +16,7 @@ export function newDesign(shape = DEFAULT_SHAPE) {
   const tb = g.text;
   return {
     v: 2,
-    pv: 4,
+    pv: 5,
     shape,
     papers: new Array(g.faceCount).fill(-1),
     motifs: [],
@@ -73,7 +73,7 @@ export function sanitizeDesign(raw) {
   const shape = SHAPE_BY_ID[r.shape] ? r.shape : DEFAULT_SHAPE;
   const g = geometry(shape);
   // pv: 면 나누기 판. 4 = 지금. 없음·3 = 달 가운데 뼈대가 장식이던 판(달만 다르다). 2 = 2026-12-23 잠깐 쓰던 판(비치는 뒤쪽 고리까지 경계)
-  const lmap = r.pv === 4 ? null : r.pv === 2 ? splitFaceMap(shape) : shape === 'moon' ? splitFaceMap(shape, 'v3') : null;
+  const lmap = r.pv >= 4 ? null : r.pv === 2 ? splitFaceMap(shape) : shape === 'moon' ? splitFaceMap(shape, 'v3') : null;
   const papers = new Array(g.faceCount).fill(-1).map((_, i) => {
     const p = Array.isArray(r.papers) ? r.papers[lmap ? lmap[i] : i] : -1;
     return Number.isInteger(p) && p >= 0 && p < HANJI.length ? p : -1;
@@ -94,7 +94,8 @@ export function sanitizeDesign(raw) {
         z: clamp(z, 1, zMax),
         r: ((Math.round(num(m.r)) % 360) + 360) % 360,
         f: m.f ? 1 : 0, // 좌우 뒤집기
-        c: Number.isInteger(m.c) && m.c >= 0 && m.c < INK.length ? m.c : 0,
+        // pv 5 전: 기본 먹 번호가 달랐다 (예전 기본 먹 = 그림 원래 색). 원래 색으로 보이던 건 그대로 원래 색으로
+        c: Number.isInteger(m.c) && m.c >= 0 && m.c < INK.length ? (!(r.pv >= 5) && OLD_INK[m.k] !== undefined && m.c === OLD_INK[m.k] ? MOTIFS[m.k].ink : m.c) : 0,
       };
     });
   const t = r.text && typeof r.text === 'object' ? r.text : {};
@@ -104,7 +105,7 @@ export function sanitizeDesign(raw) {
     shape,
     papers,
     motifs,
-    pv: 4,
+    pv: 5,
     ...npcExtras(lmap ? { ...r, gradFaces: remapFaces(r.gradFaces, lmap) } : r, g),
     text: {
       t: str(t.t, LIMITS.PHRASE),

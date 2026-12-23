@@ -1,7 +1,7 @@
 // 겨울밤 장면: 풍등 날리기(마을 마당) / 소원의 밤하늘(함께 감상)
 
 import { npcArt, NPC_LANTERNS } from './npc-art.js';
-import { drawHanok, drawHorizonGlow, drawRidge, drawSkyBand, drawSnow, drawStars, drawVillageHorizon, horizonReady, makeFlakes, makeStars, nightTint } from './scenes.js';
+import { drawHanok, drawHorizonGlow, drawRidge, drawSkyBand, drawSnow, drawStars, drawVillageHorizon, horizonReady, makeFlakes, makeStars, nightTint, villageHorizonWidth } from './scenes.js';
 import { scenePixel } from './pixel.js';
 import { lanternSprite } from './view.js';
 import { ANIMALS } from './village.js';
@@ -117,23 +117,33 @@ export class FlyScene {
     });
     // 마을 사람 풍등: 처음부터 하늘에 떠 있다 (첫 화면 하늘 곳곳, 천천히 흔들리며 아주 조금씩 올라간다)
     const rm = rng(31 + Math.floor(Math.random() * 1000));
-    // 첫 화면 하늘에 4개, 풍등이 올라가며 보이는 높은 하늘에 나머지를 골고루 (빈 하늘이 없게)
-    const spots = [0.16, 0.84, 0.36, 0.64, 0.12, 0.88, 0.5, 0.25, 0.75, 0.08, 0.92, 0.42];
-    const skyTop = this.worldH - H; // 첫 화면 맨 위 (월드 좌표)
-    const nHigh = Math.max(1, Math.min(spots.length, this.mateDesigns.length) - 4);
-    const yAt = (i) =>
-      i < 4
-        ? skyTop + H * (i < 2 ? 0.42 : 0.52) // 마을 지붕 위
-        : H * 0.35 + ((i - 4 + 0.5) / nHigh) * (skyTop + H * 0.2 - H * 0.35); // 위 하늘 ~ 첫 화면 위쪽까지 층층이
+    // 높은 하늘에 떠 있다: 내 풍등이 다 올라간 마지막 화면(월드 맨 위 한 화면)의 빈 곳 4개(손그림 노란 동그라미 자리)
+    //  + 그 아래 올라가는 길(첫 화면 맨 위 ~ 마지막 화면 아래) 곳곳. 마을 지붕 높이엔 두지 않는다
+    const SPOT = [
+      [0.86, 0.17],
+      [0.66, 0.34],
+      [0.18, 0.45],
+      [0.88, 0.64],
+      [0.3, 0.86],
+      [0.72, 0.98],
+      [0.14, 1.12],
+      [0.55, 1.22],
+      [0.85, 1.32],
+      [0.3, 1.42],
+      [0.62, 0.62],
+      [0.1, 0.22],
+    ];
+    const spots = SPOT.map((s) => s[0]);
+    const yAt = (i) => H * SPOT[i][1]; // 월드 좌표 (0 = 하늘 맨 위)
     const K2 = this.hi ? Math.max(1, Math.round(this.hi.width / this.c.width)) : 1;
     this.mates = this.mateDesigns.slice(0, spots.length).map((d, i) => {
       const depth = 0.35 + rm() * 0.45; // 멀수록 작고 옅다
       return {
         spr: lanternSprite(d, { S: Math.round((4.2 + depth * 3.6) * K2), px: 1, light: 1, pad: 6 * K2 }), // 내 풍등(12.8→7.2)보다 작게
-        x: W * spots[i] + (rm() - 0.5) * 14,
+        x: W * spots[i] + (rm() - 0.5) * 8,
         // 위쪽 설명 글자(화면 위 30%쯤) 아래, 마을 지붕 위 하늘에. 양옆 것은 조금 더 높게
-        y0: yAt(i) + (rm() - 0.5) * H * 0.08,
-        speed: 0.8 + depth * 1.2, // 아주 천천히 올라간다
+        y0: yAt(i) + (rm() - 0.5) * H * 0.04,
+        speed: 0.3 + depth * 0.4, // 아주 천천히 올라간다 (자리가 크게 바뀌지 않게)
         depth,
         p: rm() * 6,
       };
@@ -339,15 +349,23 @@ export class SkyScene {
     const A = await loadNightAssets(animal);
     await horizonReady;
     const gy = this.ground;
+    // 먼 산(하늘·노을·마을 배경 그림)은 천천히 움직이는 뒤 판: 그림 한 장이 다 덮을 만큼만 넓게 (거울 이음매 없음)
+    const hzH = Math.round(H * 0.4);
+    const tw = Math.floor(villageHorizonWidth(hzH, 0.62));
+    this.farP = WW > W ? Math.max(0, Math.min(0.5, (tw - W) / (WW - W))) : 0;
+    const FW = Math.ceil(W + (WW - W) * this.farP);
+    const paintFar = (g) => {
+      g.imageSmoothingEnabled = false;
+      drawSkyBand(g, FW, H, 0, H * 1.05);
+      // 마을 그림처럼 눈 덮인 산 — 해가 진 뒤의 노을빛이 산 너머에 조금 남은 밤
+      drawHorizonGlow(g, FW, gy - Math.round(H * 0.06), Math.round(H * 0.42), [196, 118, 158], 0.36);
+      // 눈꽃마을 배경 그림 그대로 (밤빛) — 마을·공방 창밖과 같은 산
+      drawVillageHorizon(g, FW, gy + 2, hzH, { dark: 0.62, single: true });
+    };
     // 같은 그림을 두 벌: 도트 캔버스용(작게)과 뒤쪽 고해상도 캔버스용(K배, 마을 그림이 또렷하게)
     const paint = (g) => {
       g.imageSmoothingEnabled = false;
-      drawSkyBand(g, WW, H, 0, H * 1.05);
       const gy = this.ground;
-      // 마을 그림처럼 눈 덮인 산 — 해가 진 뒤의 노을빛이 산 너머에 조금 남은 밤
-      drawHorizonGlow(g, WW, gy - Math.round(H * 0.06), Math.round(H * 0.42), [196, 118, 158], 0.36);
-      // 눈꽃마을 배경 그림 그대로 (밤빛) — 마을·공방 창밖과 같은 산
-      drawVillageHorizon(g, WW, gy + 2, Math.round(H * 0.4), { dark: 0.62 });
       const tree = (img, x, yOff = 0, k = 1) => {
         if (!img) return;
         g.globalAlpha = k;
@@ -370,23 +388,25 @@ export class SkyScene {
       g.fillStyle = '#eef2fd';
       for (let x = 0; x < WW; x++) g.fillRect(x, gy + Math.round(Math.sin(x * 0.07) * 1.5), 1, 2);
     };
-    const c = document.createElement('canvas');
-    c.width = WW;
-    c.height = H;
-    paint(c.getContext('2d'));
+    const mk = (w, K, fn) => {
+      const cv = document.createElement('canvas');
+      cv.width = w * K;
+      cv.height = H * K;
+      const gg = cv.getContext('2d');
+      gg.scale(K, K);
+      fn(gg);
+      return cv;
+    };
     this.backdropHi = null;
+    this.farHi = null;
     if (this.sky) {
       const K = Math.max(1, Math.round(this.sky.width / W));
-      const ch = document.createElement('canvas');
-      ch.width = WW * K;
-      ch.height = H * K;
-      const gh = ch.getContext('2d');
-      gh.scale(K, K);
-      paint(gh);
-      this.backdropHi = ch;
+      this.backdropHi = mk(WW, K, paint);
+      this.farHi = mk(FW, K, paintFar);
       this.skyK = K;
     }
-    this.backdrop = c;
+    this.backdrop = mk(WW, 1, paint);
+    this.far = mk(FW, 1, paintFar);
 
     // 구경하는 친구들: 화면 한 칸마다 무리 2~3개 (연인 2 · 가족 3 · 친구 2~4), 가운데 무리에 나
     const rr = rng(hashStr(animal) + 5);
@@ -511,9 +531,13 @@ export class SkyScene {
       const sg = this.sky.getContext('2d');
       sg.setTransform(1, 0, 0, 1, 0, 0);
       sg.imageSmoothingEnabled = false;
+      sg.drawImage(this.farHi, -Math.round(this.camX * this.farP * this.skyK), 0); // 먼 산은 천천히
       sg.drawImage(this.backdropHi, -Math.round(this.camX * this.skyK), 0);
       g.clearRect(0, 0, W, H);
-    } else if (this.backdrop) g.drawImage(this.backdrop, -cam, 0);
+    } else if (this.backdrop) {
+      g.drawImage(this.far, -Math.round(this.camX * this.farP), 0);
+      g.drawImage(this.backdrop, -cam, 0);
+    }
     else drawSkyBand(g, W, H, 0, H * 1.05);
     g.save();
     g.translate(-cam, 0);

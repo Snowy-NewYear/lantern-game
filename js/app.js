@@ -5,7 +5,7 @@ import { trimPad } from './trim.js';
 import { pixIcon } from './icons.js';
 import { SHAPES, geometry, TEX_S } from './shapes.js';
 import { HANJI, INK, PAPER_CHOICES, hexToRgb, patternAt } from './palette.js';
-import { CATEGORIES, MOTIFS, isBand, isPix, isSprite, aspect, pixMain, thumb } from './motifs.js';
+import { CATEGORIES, MOTIFS, isBand, isPix, isSprite, isColorless, aspect, pixMain, thumb } from './motifs.js';
 import { LIMITS, changeShape, hasAnyPaper, newDesign, sanitizeDesign, uid } from './design.js';
 import { LanternView, lanternSprite } from './view.js';
 import { onHorizon, drawDesk, drawPrep, drawPrepChar, drawPrepDoors, drawPrepLights, drawPrepRack, drawWindowSnow, drawWorkshop, makeFlakes, drawSkyBand, makeStars, drawStars, drawSnow, outsideView, prepSky, PREP_T } from './scenes.js';
@@ -1020,7 +1020,8 @@ function trayDecor() {
       ),
     );
     const own = isSprite(m.k);
-    inner.append(el('div', { class: 'row', style: { height: '32px' } }, el('span', { class: 'label' }, `${MOTIFS[m.k].name}${own ? ' · 마을 그림 그대로' : ''}`), el('span', { class: 'grow' }), own ? null : inks));
+    const fixedColor = isColorless(m.k); // 색을 바꿀 수 없는 그림은 색 고르기를 숨긴다
+    inner.append(el('div', { class: 'row', style: { height: '32px' } }, el('span', { class: 'label' }, `${MOTIFS[m.k].name}${own ? ' · 마을 그림 그대로' : fixedColor ? ' · 원래 색 그대로' : ''}`), el('span', { class: 'grow' }), fixedColor ? null : inks));
   }
   // 2줄: (평소) 문양 도장들 | (고른 문양) 크기 단계 막대 — 이미 고른 뒤엔 다른 도장을 보이지 않는다
   // 크기는 풍등 오른쪽 옆에 [+][−] (아래 판에는 편집 버튼만)
@@ -1982,7 +1983,8 @@ function startSky() {
   wind(true);
   // 풍등은 하루(24시간) 동안 하늘에 떠 있다가 내려온다
   const flown = store.loadMine().filter((r) => r.flown && Date.now() - r.flown < LIFE_MS);
-  const status = el('div', { class: 'status', style: { top: `calc(${relBottom($('#top')) + 4}px)` } }, '');
+  // 위쪽 안내 줄('N개의 소원이 떠 있어요 · 옆으로 밀어 둘러보기')은 뺐다. 자리 표시로만 둔다 (손님 안내가 그 뒤에 붙는다)
+  const status = el('div', { class: 'status', style: { display: 'none' } }, '');
   status.id = 'skystatus';
   const ui = el(
     'div',
@@ -2010,7 +2012,6 @@ function startSky() {
     const rest = [...mineItems.filter((x) => !x.mine), ...others.map((r) => ({ key: r.key, design: r.design, local: r }))];
     const items = [...just, ...npcItems, ...rest].slice(0, SKY_MAX);
     sk.setItems(items);
-    status.textContent = items.length ? `${items.length}개의 소원이 떠 있어요 · 옆으로 밀어 둘러보기` : '지금 떠 있는 풍등이 없어요 · 옆으로 밀어 둘러보기';
   };
   show([]);
   S.onReported = (key) => show(othersNow.filter((r) => r.key !== key));
@@ -2031,7 +2032,7 @@ function startSky() {
     });
   isLoggedIn().then((on) => {
     if (on || scene !== sk || !mineItems.length) return;
-    const note = el('div', { class: 'status guest-note', style: { top: `calc(${relBottom($('#top')) + 34}px)` } }, '손님 풍등은 나만 볼 수 있어요');
+    const note = el('div', { class: 'status guest-note', style: { top: `calc(${relBottom($('#top')) + 4}px)` } }, '손님 풍등은 나만 볼 수 있어요');
     note.id = 'guestnote';
     status.after(note);
   });

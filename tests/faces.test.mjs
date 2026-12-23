@@ -10,7 +10,7 @@ test('pv 없는 예전 풍등은 면 번호가 그대로다 (달 빼고)', () =>
     const papers = Array.from({ length: g.faceCount }, (_, i) => i % 5);
     const d = sanitizeDesign({ v: 2, shape: sh.id, papers, motifs: [], text: {} });
     assert.deepEqual(d.papers, papers);
-    assert.equal(d.pv, 4);
+    assert.equal(d.pv, 5);
   }
 });
 
@@ -44,5 +44,5 @@ test('뚜껑 테두리는 뼈대 색(한지 안 붙임), 새 풍등은 pv 3', ()
     assert.ok(g.frameOnly.has(0), id);
     for (let i = 0; i < g.W * g.H; i++) if (g.face[i] === 0) assert.ok(g.rib[i], `${id} 뚜껑 칸은 뼈대`);
   }
-  for (const sh of SHAPES) assert.equal(newDesign(sh.id).pv, 4);
+  for (const sh of SHAPES) assert.equal(newDesign(sh.id).pv, 5);
 });

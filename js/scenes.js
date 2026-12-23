@@ -105,7 +105,12 @@ HZN.src = new URL('../assets/village/horizon_night.png', import.meta.url).href;
 const hznReady = new Promise((res) => (HZN.complete && HZN.naturalWidth ? res() : ((HZN.onload = res), (HZN.onerror = res))));
 export const horizonReady = Promise.all([new Promise((res) => onHorizon(res)), hznReady]);
 /** 넓은 하늘(밤하늘·날리기) 아래에 마을 배경 그림을 가로로 이어 붙인다. baseY = 그림 바닥, height = 그림 높이 */
-export function drawVillageHorizon(g, WW, baseY, height, { dark = 0.5, warm = 0 } = {}) {
+/** 마을 배경 그림 한 장의 너비 (이 높이로 그릴 때) */
+export function villageHorizonWidth(height, dark = 0.5) {
+  const SRC = dark > 0.4 && HZN.complete && HZN.naturalWidth ? HZN : HZ;
+  return SRC.naturalWidth ? (SRC.width * height) / SRC.height : 0;
+}
+export function drawVillageHorizon(g, WW, baseY, height, { dark = 0.5, warm = 0, single = false } = {}) {
   // 밤(어두울 때)엔 해 없는 그림
   const SRC = dark > 0.4 && HZN.complete && HZN.naturalWidth ? HZN : HZ;
   if (!SRC.complete || !SRC.naturalWidth) return;
@@ -128,6 +133,12 @@ export function drawVillageHorizon(g, WW, baseY, height, { dark = 0.5, warm = 0 
   const tw = SRC.width * k;
   const sm = g.imageSmoothingEnabled;
   g.imageSmoothingEnabled = k * (g.getTransform?.().a || 1) < 1; // 줄일 땐 부드럽게, 늘릴 땐 도트 그대로
+  // single: 그림 한 장이 폭을 다 덮으면 가운데에 한 장만 (거울 이음매가 생기지 않게)
+  if (single && tw >= WW) {
+    g.drawImage(c, Math.round((WW - tw) / 2), baseY - height, tw, height);
+    g.imageSmoothingEnabled = sm;
+    return;
+  }
   // 그림 오른쪽 끝과 왼쪽 끝이 이어지지 않아서, 한 장 걸러 좌우를 뒤집어 붙인다 (이음매가 늘 거울처럼 맞는다)
   let i = 0;
   for (let x = -Math.round(tw * 0.3); x < WW; x += tw, i++) {

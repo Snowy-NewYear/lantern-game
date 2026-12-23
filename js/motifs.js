@@ -77,7 +77,40 @@ export const MOTIFS = {
   bd_wave: { name: '물결무늬', ink: 0, band: true },
 };
 
-// 모든 문양·스티커는 도트 그림(js/cute-art.js). 기본 색은 그림의 원래 파스텔 색, 먹 번호는 가장 가까운 색
+// 모든 문양·스티커는 도트 그림(js/cute-art.js). 기본 색은 그림의 원래 파스텔 색이고, 그 색은 색 고르기에서
+// '기본 먹'(그림 색과 같은 계열의 먹)에 붙는다. 다른 먹을 고르면 그 먹 색으로 바뀐다.
+// 예전엔 RGB 거리로 골라 밝은 파스텔이 거의 다 '분홍'이 됐다 → 노란 엽전에서 분홍을 골라도 노랑 그대로였다.
+// 이제 색상(hue) 기준으로 고르고, 예전 기본 먹(OLD_INK)은 저장된 풍등을 옮길 때만 쓴다
+const hslOf = ([r, g, b]) => {
+  (r /= 255), (g /= 255), (b /= 255);
+  const mx = Math.max(r, g, b);
+  const mn = Math.min(r, g, b);
+  const l = (mx + mn) / 2;
+  const d = mx - mn;
+  if (!d) return [0, 0, l];
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h *= 60;
+  if (h < 0) h += 360;
+  return [h, d / (1 - Math.abs(2 * l - 1)), l];
+};
+const INK_ID = Object.fromEntries(INK.map((c, i) => [c.id, i]));
+function inkByHue(rgb) {
+  const [h, s, l] = hslOf(rgb);
+  if (s < 0.15 || l > 0.93) return l < 0.4 ? INK_ID.black : INK_ID.white; // 거의 무채색
+  if (l < 0.3) return INK_ID.black;
+  // 빨강 계열(분홍~다홍)은 밝기로: 밝은 파스텔은 분홍, 진한 색은 다홍
+  if (h >= 325 || h < 18) return l >= 0.72 || (h >= 325 && h < 352 && l >= 0.6) ? INK_ID.pink : INK_ID.red;
+  const hues = [['gold', 40], ['green', 150], ['navy', 222], ['purple', 264]];
+  let best = 'gold';
+  let bd = 1e9;
+  for (const [id, hh] of hues) {
+    const d = Math.min(Math.abs(h - hh), 360 - Math.abs(h - hh));
+    if (d < bd) (bd = d), (best = id);
+  }
+  return INK_ID[best];
+}
+export const OLD_INK = {};
+const COLORLESS = new Set();
 for (const [k, v] of Object.entries(CUTE)) {
   let best = 0;
   let bd = 1e9;
@@ -85,8 +118,20 @@ for (const [k, v] of Object.entries(CUTE)) {
     const d = (c[0] - v.main[0]) ** 2 + (c[1] - v.main[1]) ** 2 + (c[2] - v.main[2]) ** 2;
     if (d < bd) (bd = d), (best = i);
   });
-  MOTIFS[k] = { ...(MOTIFS[k] || {}), name: v.name, ink: best, pix: true, fixed: !!v.fixed, band: !!v.band || !!MOTIFS[k]?.band };
+  OLD_INK[k] = best;
+  // 고른 색이 칠해지는 칸(M·L·D·O)이 하나도 없으면 색을 바꿀 수 없는 그림
+  //  (띠가 아닌 그림에서 칠해지는 칸이 열 칸도 안 되면 색을 바꿔도 거의 안 보여서 같은 취급: 노리개·편지)
+  let nColor = 0;
+  for (const row of v.rows)
+    for (const ch of row) {
+      const p = v.pal ? v.pal[ch] : undefined;
+      if (p === 'M' || p === 'L' || p === 'D' || p === 'O' || (!p && (ch === '*' || ch === '+' || ch === '-'))) nColor++;
+    }
+  if (nColor === 0 || (!v.band && nColor < 10)) COLORLESS.add(k);
+  MOTIFS[k] = { ...(MOTIFS[k] || {}), name: v.name, ink: inkByHue(v.main), pix: true, fixed: !!v.fixed, band: !!v.band || !!MOTIFS[k]?.band };
 }
+/** 색을 바꿀 수 없는 그림 (원래 색 그대로) */
+export const isColorless = (k) => COLORLESS.has(k) || !!MOTIFS[k]?.sprite;
 export const isPix = (k) => !!MOTIFS[k]?.pix;
 /** 문양의 주 색: 기본 색이면 그림 원래 색 (파스텔), 다른 색을 고르면 그 색을 조금 밝게 */
 export function pixMain(k, c) {
