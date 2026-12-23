@@ -84,7 +84,7 @@ button:disabled {
 #app {
   position: fixed;
   left: calc(50% - var(--appw, 100%) / 2);
-  top: var(--appt, 0px);
+  top: 0;
   width: var(--appw, 100%);
   height: var(--vvh);
   overflow: hidden;
