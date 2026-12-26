@@ -2115,7 +2115,8 @@ function openSheet(r) {
   const close = () => ((sheet.hidden = true), sheet.replaceChildren());
   const letter = el('div', { class: 'letter' });
   const who = r.npc ? el('span', { class: 'who' }, r.nick, el('em', { class: 'npc-tag' }, 'NPC')) : r.nick ? el('span', { class: 'who' }, r.me ? `${r.nick} (나)` : r.nick) : null;
-  const info2 = r.npc ? [el('span', { class: 'life' }, r.done ? '심부름을 도와준 뒤의 소원' : '지금 품고 있는 소원')] : [shapeNameOf(d.shape), el('br'), r.flown ? dateText(r.flown) : '보관 중', r.flown ? el('br') : '', r.flown ? el('span', { class: 'life' }, lifeText(r.flown)) : ''];
+  // 마을 사람 풍등: 심부름 전·후 소원인지는 보여 주지 않는다 (풍등 모양만)
+  const info2 = r.npc ? [shapeNameOf(d.shape)] : [shapeNameOf(d.shape), el('br'), r.flown ? dateText(r.flown) : '보관 중', r.flown ? el('br') : '', r.flown ? el('span', { class: 'life' }, lifeText(r.flown)) : ''];
   letter.append(el('div', { class: 'sheet-top' }, cv, el('div', {}, who, el('h3', {}, phrase), el('p', {}, ...info2))));
   if (r.npc && S.admin) letter.append(el('div', { class: 'cheer-row' }, el('button', { class: 'btn sm', on: { click: () => (close(), go('npcadmin')) } }, '관리자: 이 풍등 고치기')));
   // 응원(불꽃): 다른 사람·마을 사람 풍등에는 보내기, 내 풍등에는 받은 수
