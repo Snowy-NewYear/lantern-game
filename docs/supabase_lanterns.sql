@@ -40,7 +40,7 @@ grant select, insert on public.sv_lantern_cheers to anon, authenticated;
 grant usage, select on sequence public.sv_lantern_cheers_id_seq to anon, authenticated;
 
 -- ───── 마을 사람(NPC) 풍등 · 관리자 ─────
--- NPC 풍등: 누구나 읽기만. 고치기는 관리자 암호를 확인하는 함수(sv_npc_save)로만.
+-- NPC 풍등: 누구나 읽기만. 고치기는 관리자 계정을 확인하는 함수(sv_adm_npc_save)로만.
 create table if not exists public.sv_npc_lanterns (
   key text primary key,
   data jsonb not null,
@@ -52,36 +52,4 @@ drop policy if exists "npc read" on public.sv_npc_lanterns;
 create policy "npc read" on public.sv_npc_lanterns for select using (true);
 grant select on public.sv_npc_lanterns to anon, authenticated;
 
--- 관리자 암호(해시만 저장). 이 표는 정책이 없어서 앱에서는 읽을 수 없다.
-create table if not exists public.sv_admin (
-  id int primary key default 1,
-  code_hash text not null
-);
-alter table public.sv_admin enable row level security;
-
--- ▼ 아래 '여기에-관리자-암호'를 원하는 암호로 바꿔서 실행하세요 (다시 실행하면 암호가 바뀝니다)
-insert into public.sv_admin (id, code_hash)
-values (1, encode(sha256(convert_to('여기에-관리자-암호', 'UTF8')), 'hex'))
-on conflict (id) do update set code_hash = excluded.code_hash;
-
-create or replace function public.sv_admin_check(p_code text)
-returns boolean language sql security definer set search_path = public as $$
-  select exists (select 1 from public.sv_admin where code_hash = encode(sha256(convert_to(coalesce(p_code, ''), 'UTF8')), 'hex'));
-$$;
-
-create or replace function public.sv_npc_save(p_code text, p_key text, p_data jsonb)
-returns boolean language plpgsql security definer set search_path = public as $$
-begin
-  if not public.sv_admin_check(p_code) then
-    return false;
-  end if;
-  if p_key not in ('monkey', 'snowman', 'yangsun', 'snake', 'nyang', 'rabbit', 'hunjang', 'horse', 'dog', 'halmae') then
-    return false;
-  end if;
-  insert into public.sv_npc_lanterns (key, data, updated_at) values (p_key, p_data, now())
-  on conflict (key) do update set data = excluded.data, updated_at = now();
-  return true;
-end;
-$$;
-grant execute on function public.sv_admin_check(text) to anon, authenticated;
-grant execute on function public.sv_npc_save(text, text, jsonb) to anon, authenticated;
+-- 고치기·신고 처리는 관리자 계정만: 윷놀이 저장소(Snowy-NewYear/yut-game)의 supabase/admin.sql을 실행한다 (예전의 공용 암호는 없앴다)

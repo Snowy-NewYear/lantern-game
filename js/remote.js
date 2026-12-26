@@ -140,18 +140,19 @@ export async function fetchSky(limit = 60) {
   }
 }
 
-// ── 마을 사람(NPC) 풍등: 누구나 읽고, 관리자 암호를 아는 사람만 고친다 (암호 확인은 서버 함수가 한다)
+// ── 마을 사람(NPC) 풍등: 누구나 읽고, 관리자 계정(서버의 sv_admins에 등록된 계정)만 고친다.
+//    서버 함수는 윷놀이 저장소 supabase/admin.sql에 있고, 관리자인지는 함수마다 서버가 다시 확인한다.
 
-/** 관리자 암호 확인. 반환 'ok' | 'wrong' | 'offline' */
-export async function adminCheck(code) {
+/** 지금 마을에 로그인한 계정이 관리자인가. 반환 true/false (손님·연결 실패는 false) */
+export async function adminCheck() {
+  if (!(await isLoggedIn())) return false;
   const c = await withTimeout(client(), 6000);
-  if (!c) return 'offline';
+  if (!c) return false;
   try {
-    const res = await withTimeout(c.rpc('sv_admin_check', { p_code: String(code || '') }), 8000);
-    if (!res || res.error) return res?.error?.code === 'PGRST202' ? 'offline' : 'offline';
-    return res.data === true ? 'ok' : 'wrong';
+    const res = await withTimeout(c.rpc('sv_is_admin'), 8000);
+    return !!res && !res.error && res.data === true;
   } catch {
-    return 'offline';
+    return false;
   }
 }
 
@@ -171,11 +172,11 @@ export async function fetchNpc() {
 }
 
 /** NPC 풍등 저장 (관리자). 반환 true/false */
-export async function saveNpc(code, key, data) {
+export async function saveNpc(key, data) {
   const c = await withTimeout(client(), 6000);
   if (!c) return false;
   try {
-    const res = await withTimeout(c.rpc('sv_npc_save', { p_code: String(code || ''), p_key: key, p_data: data }), 8000);
+    const res = await withTimeout(c.rpc('sv_adm_npc_save', { p_key: key, p_data: data }), 8000);
     return !!res && !res.error && res.data === true;
   } catch {
     return false;
@@ -197,11 +198,11 @@ export async function reportLantern(sid, uid, reason) {
 }
 
 /** 관리자: 신고 3개 이상 풍등 → [{ sid, nick, design, flown, reports, reasons }] 또는 null(서버 없음·실패) */
-export async function fetchReported(code) {
+export async function fetchReported() {
   const c = await withTimeout(client(), 6000);
   if (!c) return null;
   try {
-    const res = await withTimeout(c.rpc('sv_admin_reported', { p_code: String(code || '') }), 8000);
+    const res = await withTimeout(c.rpc('sv_adm_reported'), 8000);
     if (!res || res.error || !Array.isArray(res.data)) return null;
     return res.data.map((r) => ({
       sid: Number(r.id),
@@ -217,11 +218,11 @@ export async function fetchReported(code) {
 }
 
 /** 관리자: 'delete'(내리기) | 'clear'(문제없음, 신고 지우기). 반환 true/false */
-export async function adminLantern(code, sid, action) {
+export async function adminLantern(sid, action) {
   const c = await withTimeout(client(), 6000);
   if (!c) return false;
   try {
-    const res = await withTimeout(c.rpc('sv_admin_lantern', { p_code: String(code || ''), p_id: sid, p_action: action }), 8000);
+    const res = await withTimeout(c.rpc('sv_adm_lantern', { p_id: sid, p_action: action }), 8000);
     return !!res && !res.error && res.data === true;
   } catch {
     return false;

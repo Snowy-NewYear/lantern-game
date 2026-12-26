@@ -1708,8 +1708,7 @@ body {
   font-weight: 700;
   color: var(--brown-soft);
 }
-.npc-field .write,
-.admin-input {
+.npc-field .write {
   width: 100%;
   padding: 7px 9px;
   border: 2px solid var(--cream-deep);

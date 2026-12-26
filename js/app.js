@@ -648,9 +648,16 @@ function openSettings() {
         el('button', { class: 'btn go', on: { click: () => (sfx.tap(), closeOverlay()) } }, '계속하기'),
       ),
       resetMineBtn(),
-      el('button', { class: 'link-btn', on: { click: () => (sfx.tap(), S.admin ? go('npcadmin') : openAdminLogin()) } }, S.admin ? '관리자: 마을 사람 풍등 고치기' : '관리자'),
+      adminLink(),
     ),
   );
+}
+/** 관리자 계정에만 보이는 버튼. 서버가 확인해 주면 나타난다 */
+function adminLink() {
+  const b = el('button', { class: 'link-btn', on: { click: () => (sfx.tap(), go('npcadmin')) } }, '관리자: 마을 사람 풍등 · 신고된 풍등');
+  b.hidden = !S.admin;
+  checkAdmin().then((ok) => (b.hidden = !ok));
+  return b;
 }
 /** 내 풍등 모두 지우기 (마을 사람 풍등은 그대로). 한 번 더 눌러야 지워진다 */
 function resetMineBtn() {
@@ -2392,46 +2399,12 @@ function openBoxSheet(r) {
 
 // ───────────────────────── 관리자: 마을 사람(NPC) 풍등 고치기 ─────────────────────────
 
-// 암호는 서버 함수(sv_admin_check)가 확인한다. 서버가 없으면 이 기기에서만 고쳐 볼 수 있다.
-try {
-  const a = JSON.parse(sessionStorage.getItem('sv_lamp_admin') || 'null');
-  if (a && a.code) S.admin = a;
-} catch {}
-
-function openAdminLogin() {
-  const input = el('input', { class: 'write admin-input', type: 'password', placeholder: '관리자 암호', autocomplete: 'off', maxlength: '64' });
-  const msg = el('p', { class: 'admin-msg' }, 'NPC 풍등을 고치려면 관리자 암호를 넣어 주세요.');
-  const enter = async () => {
-    const code = input.value.trim();
-    if (!code) return;
-    msg.textContent = '확인하는 중…';
-    const r = await adminCheck(code);
-    if (r === 'wrong') {
-      msg.textContent = '암호가 맞지 않아요.';
-      buzz([30, 40, 30]);
-      return;
-    }
-    S.admin = { code, online: r === 'ok' };
-    try {
-      sessionStorage.setItem('sv_lamp_admin', JSON.stringify(S.admin));
-    } catch {}
-    closeOverlay();
-    toast(r === 'ok' ? '관리자 모드예요' : '서버에 연결되지 않아 이 기기에서만 고쳐져요');
-    go('npcadmin');
-  };
-  input.addEventListener('keydown', (e) => e.key === 'Enter' && enter());
-  overlay(
-    el(
-      'div',
-      { class: 'v-card' },
-      el('h2', { class: 'card-title' }, '관리자'),
-      msg,
-      input,
-      el('div', { class: 'card-actions' }, el('button', { class: 'btn go', on: { click: enter } }, '들어가기'), el('button', { class: 'btn', on: { click: () => (sfx.tap(), closeOverlay()) } }, '닫기')),
-    ),
-  );
-  setTimeout(() => input.focus(), 50);
+// 관리자 계정인지는 서버가 확인한다 (js/remote.js adminCheck). 확인되면 설정 창에 관리자 버튼이 보인다 (사용자 결정 2026-12-26, 예전의 공용 암호는 없앴다)
+async function checkAdmin() {
+  if (!S.admin) S.admin = await adminCheck();
+  return S.admin;
 }
+checkAdmin();
 
 let npcOverrides = {};
 function currentNpc(key) {
@@ -2451,7 +2424,7 @@ function startNpcAdmin() {
   app.append(grid);
   const draw = () => {
     if (S.screen !== 'npcadmin') return;
-    const note = el('div', { class: 'npc-note' }, S.admin?.online ? '고친 내용은 모든 사람의 밤하늘에 보여요.' : '서버에 연결되지 않았어요 · 이 기기에서만 바뀌어요.');
+    const note = el('div', { class: 'npc-note' }, '고친 내용은 모든 사람의 밤하늘에 보여요.');
     const repBtn = el('button', { class: 'btn go report-admin-btn', on: { click: () => openReportedList() } }, '신고된 풍등 모아 보기 (3개 이상)');
     const cards = npcList(npcOverrides).map((n) => {
       const spr = fitSprite((S0, px) => (n.design ? lanternSprite(n.design, { S: S0, px, light: 1, pad: 0 }) : npcArt(n.key, Math.round(S0 * 2.3), { px })), 56, 60, 1);
@@ -2506,8 +2479,8 @@ async function resetNpcDesign(key) {
 async function openReportedList() {
   const list = el('div', { class: 'reported-list' }, el('p', { class: 'admin-msg' }, '불러오는 중…'));
   overlay(el('div', { class: 'v-card reported-card' }, el('h2', { class: 'card-title' }, '신고된 풍등'), list, el('div', { class: 'card-actions' }, el('button', { class: 'btn', on: { click: () => (sfx.tap(), closeOverlay()) } }, '닫기'))));
-  const rows = S.admin?.online ? await fetchReported(S.admin.code) : null;
-  if (!rows) return list.replaceChildren(el('p', { class: 'admin-msg' }, '서버에 연결되어 있어야 볼 수 있어요. (서버 설정 SQL과 docs/supabase_reports.sql을 실행했는지 확인해 주세요)'));
+  const rows = await fetchReported();
+  if (!rows) return list.replaceChildren(el('p', { class: 'admin-msg' }, '서버에 연결되어 있어야 볼 수 있어요. (윷놀이 저장소의 supabase/admin.sql을 실행했는지 확인해 주세요)'));
   if (!rows.length) return list.replaceChildren(el('p', { class: 'admin-msg' }, '신고가 3개 이상 쌓인 풍등이 없어요.'));
   const item = (r) => {
     const spr = fitSprite((S0, px) => lanternSprite(r.design, { S: S0, px, light: 1, pad: 0 }), 48, 54, 1);
@@ -2520,7 +2493,7 @@ async function openReportedList() {
     g.drawImage(spr, Math.round((48 - spr.width * sc) / 2), Math.round((54 - spr.height * sc) / 2), spr.width * sc, spr.height * sc);
     const row = el('div', { class: 'reported-item' });
     const act = async (action) => {
-      const ok = await adminLantern(S.admin.code, r.sid, action);
+      const ok = await adminLantern(r.sid, action);
       toast(ok ? (action === 'delete' ? '풍등을 내렸어요' : '신고를 지웠어요') : '처리하지 못했어요');
       if (ok) row.remove();
     };
@@ -2545,10 +2518,8 @@ async function storeNpc(key, patch) {
   const data = { before: cur.before, after: cur.after, design: cur.design || null, ...patch };
   saveLocalNpc(key, data);
   npcOverrides = { ...npcOverrides, [key]: data };
-  if (S.admin?.online) {
-    const ok = await saveNpc(S.admin.code, key, data);
-    toast(ok ? '저장했어요 · 모두의 밤하늘에 보여요' : '서버에 저장하지 못했어요 (이 기기에는 저장됨)');
-  } else toast('이 기기에 저장했어요');
+  const ok = await saveNpc(key, data);
+  toast(ok ? '저장했어요 · 모두의 밤하늘에 보여요' : '서버에 저장하지 못했어요 (이 기기에는 저장됨)');
 }
 
 function editNpcText(key) {
@@ -2602,9 +2573,6 @@ function editNpcText(key) {
     ),
   );
 }
-
-// 주소에 ?admin 을 붙여 열면 바로 관리자 암호 창
-if (/[?&]admin\b/.test(location.search)) setTimeout(() => (S.admin ? go('npcadmin') : openAdminLogin()), 600);
 
 // ───────────────────────── 알림 ─────────────────────────
 
