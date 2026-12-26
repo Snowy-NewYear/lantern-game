@@ -647,7 +647,7 @@ function openSettings() {
         { class: 'card-actions' },
         el('button', { class: 'btn go', on: { click: () => (sfx.tap(), closeOverlay()) } }, '계속하기'),
       ),
-      resetMineBtn(),
+      // [내 풍등 모두 지우기]는 뺐다 (2026-12-26). 관리자 버튼은 관리자 계정에만 보인다
       adminLink(),
     ),
   );
@@ -657,31 +657,6 @@ function adminLink() {
   const b = el('button', { class: 'link-btn', on: { click: () => (sfx.tap(), go('npcadmin')) } }, '관리자: 마을 사람 풍등 · 신고된 풍등');
   b.hidden = !S.admin;
   checkAdmin().then((ok) => (b.hidden = !ok));
-  return b;
-}
-/** 내 풍등 모두 지우기 (마을 사람 풍등은 그대로). 한 번 더 눌러야 지워진다 */
-function resetMineBtn() {
-  let armed = false;
-  const b = el('button', { class: 'link-btn' }, '내 풍등 모두 지우기');
-  b.addEventListener('click', () => {
-    sfx.tap();
-    if (!armed) {
-      armed = true;
-      b.textContent = '정말 지울까요? 한 번 더 누르면 지워져요';
-      return;
-    }
-    store.saveMine([]);
-    store.clearDraft();
-    try {
-      localStorage.removeItem('sv_lamp_reflect');
-    } catch {}
-    S.draft = null;
-    S.editing = null;
-    S.reflect = null;
-    b.textContent = '내 풍등을 모두 지웠어요';
-    b.disabled = true;
-    toast('내 풍등을 모두 지웠어요');
-  });
   return b;
 }
 /** 게임 방법 */
