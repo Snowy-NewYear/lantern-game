@@ -454,7 +454,8 @@ export class SkyScene {
     this.watchers = list.sort((a, b) => (a.back === b.back ? a.y - b.y : a.back ? -1 : 1));
   }
 
-  /** recs: [{ key, design, mine }] — 넓은 하늘 전체에 무작위로 흩어 놓는다 (서로 너무 붙지 않게) */
+  /** recs: [{ key, design, mine, center }] — 넓은 하늘 전체에 무작위로 흩어 놓는다 (서로 너무 붙지 않게).
+   *  center인 내 풍등은 처음 보이는 화면 한가운데에 먼저 놓는다 */
   setItems(recs) {
     const { WW, H } = this;
     const areaH = Math.max(40, H - this.top - this.bottom);
@@ -463,14 +464,16 @@ export class SkyScene {
     const per = Math.sqrt((WW * areaH) / Math.max(n, 18));
     const S = Math.max(5, Math.min(10.4, per * 0.16)); // 예전의 80% 크기
     const minD = per * 0.78;
-    const placed = [];
+    // 가운데 자리를 먼저 맡아 두어 다른 풍등이 겹치지 않게 한다
+    const middle = { x: WW / 2, y: this.top + areaH * 0.42 };
+    const placed = recs.some((r) => r.center) ? [middle] : [];
     const rnd = rng(hashStr(recs.map((r) => r.key).join('|')) + 3);
     this.items = recs.map((rec) => {
       const r = rng(hashStr(rec.key));
-      let best = null;
+      let best = rec.center ? middle : null;
       let bestD = -1;
       // 여러 자리를 뽑아 보고 이웃과 가장 먼 곳 (충분히 멀면 바로)
-      for (let k = 0; k < 24; k++) {
+      for (let k = 0; k < 24 && !rec.center; k++) {
         const x = S + rnd() * (WW - S * 2);
         const y = this.top + S * 0.6 + rnd() * Math.max(1, areaH - S * 1.6);
         let d = Infinity;
@@ -478,7 +481,7 @@ export class SkyScene {
         if (d > bestD) (bestD = d), (best = { x, y });
         if (d >= minD) break;
       }
-      placed.push(best);
+      if (!rec.center) placed.push(best);
       return {
         rec,
         key: rec.key,

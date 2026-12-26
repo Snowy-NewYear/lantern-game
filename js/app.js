@@ -2003,7 +2003,9 @@ function startSky() {
   app.append(status, ui);
   // 내 풍등(가운데) → 다른 사람들 (넓은 하늘에 양옆으로 퍼진다)
   const nick = playerNick() || '나';
-  const mineItems = flown.slice(0, 20).map((r) => ({ key: r.id, design: r.design, mine: r.id === S.justFlown, local: { ...r, nick, me: true } }));
+  // 방금 날린 풍등, 없으면 가장 최근에 날린 내 풍등이 한가운데에 온다
+  const centerId = S.justFlown || flown.reduce((a, r) => (!a || r.flown > a.flown ? r : a), null)?.id;
+  const mineItems = flown.slice(0, 20).map((r) => ({ key: r.id, design: r.design, mine: r.id === S.justFlown, center: r.id === centerId, local: { ...r, nick, me: true } }));
   // 마을 사람(NPC) 풍등은 늘 떠 있다 (심부름 전/후에 따라 소원이 바뀐다)
   let npcItems = [];
   const setNpc = (ov) => (npcItems = npcList(ov).map((n) => ({ key: `npc_${n.key}`, art: n.design ? null : n.key, design: n.design || DEMO, local: { npc: true, art: n.design ? null : n.key, nick: n.name, key: n.key, design: n.design || DEMO, wish: n.wish, done: n.done } })));
@@ -2014,8 +2016,8 @@ function startSky() {
     others = others.filter((r) => !reported.has(r.key));
     othersNow = others;
     // 방금 날린 내 풍등 → 마을 사람 풍등 → 나머지(내 풍등·다른 사람) 순으로 최대 30개
-    const just = mineItems.filter((x) => x.mine);
-    const rest = [...mineItems.filter((x) => !x.mine), ...others.map((r) => ({ key: r.key, design: r.design, local: r }))];
+    const just = mineItems.filter((x) => x.center);
+    const rest = [...mineItems.filter((x) => !x.center), ...others.map((r) => ({ key: r.key, design: r.design, local: r }))];
     const items = [...just, ...npcItems, ...rest].slice(0, SKY_MAX);
     sk.setItems(items);
   };
