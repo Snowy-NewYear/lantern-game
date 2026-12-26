@@ -1,5 +1,6 @@
 // 눈꽃마을(맵)과 이야기하기 — 연날리기(kite-game/src/village.ts)와 같은 약속
 // 게임은 맵의 포탈(lamp)에서 iframe으로 열린다. 나가기: { sv: 1, type: 'exit' }
+import { checkText } from './filter.js';
 
 export function isInVillage(win = window) {
   try {
@@ -53,7 +54,9 @@ export function playerAnimal() {
 export function playerNick() {
   try {
     const n = localStorage.getItem('nick');
-    return n ? n.replace(/[<>&"'`\u0000-\u001f]/g, '').slice(0, 10) : '';
+    const v = n ? n.replace(/[<>&"'`\u0000-\u001f]/g, '').slice(0, 10) : '';
+    // 예전에 정한 닉네임이 지금 금지어에 걸리면 쓰지 않는다 (풍등·밤하늘에 안 보이게)
+    return v && checkText(v).ok ? v : '';
   } catch {
     return '';
   }
