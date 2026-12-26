@@ -892,7 +892,8 @@ export function drawPrepChar(g, img, W, benchY, t) {
   if (walking) y -= (Math.floor(t * 8) % 2) * 2; // 걸음
   if (t > j0 && t < j1) y -= Math.round(Math.sin(((t - j0) / (j1 - j0)) * Math.PI) * 40); // 크게 점프
   g.imageSmoothingEnabled = false;
-  g.drawImage(img, Math.round(x - cw / 2), y, cw, chh);
+  // 옷 입은 그림은 몸(32×32) 둘레에 모자·날개 자리가 더 있다 → 몸이 제자리에 오게 위로 올려 그린다
+  g.drawImage(img, Math.round(x - cw / 2), Math.round(y - (img.oy || 0) * CHAR_SCALE), cw, chh);
 }
 
 /** 걸이대: 오른쪽에서 스윽 밀려 들어와 왼쪽 벽 앞에 선다 (벽과 작업대 사이에 그린다) */

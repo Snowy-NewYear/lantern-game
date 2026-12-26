@@ -16,6 +16,7 @@ import { TAG, drawTagBody, tagTextCanvas } from './tag.js';
 import { FlyScene, SkyScene } from './night.js';
 import * as store from './store.js';
 import { sfx, wind, setSound, startMusic, soundOn } from './audio.js';
+import { loadMyBack, lookKey } from './look.js';
 import { askMusic, exitToVillage, playerAnimal, playerNick } from './village.js';
 import { textBox } from './skin.js';
 import { adminCheck, adminLantern, cheerLantern, cheerNpc, fetchCheers, fetchNpc, fetchNpcCheers, fetchReported, fetchSky, isLoggedIn, LIFE_MS, reportLantern, saveNpc, shareLantern } from './remote.js';
@@ -296,16 +297,21 @@ let bgStatic = null;
 let prepBench = 0;
 let prepFront = null;
 let prepInfo = null;
-// 내 캐릭터 뒷모습 (준비 화면에서 창문을 연다)
-const charCache = {};
+// 내 캐릭터 뒷모습 — 마을에서 입은 옷까지 (준비 화면에서 창문을 연다)
+const myChar = { key: '', im: null };
+let myCharDirty = true;
+addEventListener('storage', () => (myCharDirty = true)); // 마을이 내 모습을 새로 넣으면
 function charImg() {
-  const a = playerAnimal() || 'rabbit';
-  if (!charCache[a]) {
-    const im = new Image();
-    im.src = `assets/chars/${a}_idle_up.png`;
-    charCache[a] = im;
+  if (myCharDirty) {
+    myCharDirty = false;
+    const a = playerAnimal();
+    const key = lookKey(a);
+    if (key !== myChar.key) {
+      myChar.key = key;
+      loadMyBack(a).then((im) => key === myChar.key && (myChar.im = im));
+    }
   }
-  return charCache[a].complete ? charCache[a] : null;
+  return myChar.im;
 }
 let prepTimer = 0;
 let prepTimers = [];

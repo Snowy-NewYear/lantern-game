@@ -3,6 +3,7 @@
 import { npcArt, NPC_LANTERNS } from './npc-art.js';
 import { drawHanok, drawHorizonGlow, drawRidge, drawSkyBand, drawSnow, drawStars, drawVillageHorizon, horizonReady, makeFlakes, makeStars, nightTint, villageHorizonWidth } from './scenes.js';
 import { scenePixel } from './pixel.js';
+import { loadMyBack, lookKey } from './look.js';
 import { lanternSprite } from './view.js';
 import { ANIMALS } from './village.js';
 import { geometry } from './shapes.js';
@@ -40,16 +41,17 @@ const loadImg = (src) =>
 
 let assets = null;
 export async function loadNightAssets(animal) {
-  if (assets && assets.animal === animal) return assets;
+  const key = lookKey(animal);
+  if (assets && assets.key === key) return assets;
   const [ch, pine, pine2, plum, plum2] = await Promise.all([
-    loadImg(`assets/chars/${animal}_idle_up.png`),
+    loadMyBack(animal), // 마을에서 입은 옷까지
     loadImg('assets/village/o_tp0.png'),
     loadImg('assets/village/o_pn4.png'),
     loadImg('assets/village/o_tm1.png'),
     loadImg('assets/village/o_tm4.png'),
   ]);
   assets = {
-    animal,
+    key,
     ch,
     pine: pine && nightTint(pine, 0.62),
     pine2: pine2 && nightTint(pine2, 0.5),
@@ -292,7 +294,7 @@ export class FlyScene {
         hg.fillRect((W / 2 - 6) * K, (gy - 34) * K, K, 10 * K);
         hg.fillRect((W / 2 + 5) * K, (gy - 34) * K, K, 10 * K);
       }
-      hg.drawImage(A.ch, Math.round(W / 2 - 16) * K, (gy - 30 + hop) * K, A.ch.width * K, A.ch.height * K);
+      hg.drawImage(A.ch, (Math.round(W / 2 - 16) - A.ch.ox) * K, (gy - 30 + hop - A.ch.oy) * K, A.ch.width * K, A.ch.height * K);
     }
   }
 }
@@ -440,6 +442,8 @@ export class SkyScene {
         const back = far || (grp.length === 3 && !midJ);
         list.push({
           img: backlit(img, back ? 0.55 : 0.62),
+          ox: img.ox || 0,
+          oy: img.oy || 0,
           x: Math.round(cx + (j - (grp.length - 1) / 2) * gap),
           y: gy + (far ? 5 : midJ ? 11 : back ? 7 : 9 + (j % 2)),
           p: gp + j * 0.25,
@@ -545,7 +549,7 @@ export class SkyScene {
     for (const w of this.watchers || []) {
       if (w.x < cam - 20 || w.x > cam + W + 20) continue;
       const bob = Math.sin(t * 1.3 + w.p) > 0.6 ? -1 : 0;
-      g.drawImage(w.img, w.x - 16, w.y - 30 + bob);
+      g.drawImage(w.img, w.x - 16 - w.ox, w.y - 30 - w.oy + bob);
     }
     g.restore();
     drawSnow(g, this.flakes, W, H, t);
