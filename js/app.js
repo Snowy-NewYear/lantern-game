@@ -1550,11 +1550,11 @@ function renderWish() {
     el('div', { class: 'field' }, input),
     warn,
     count,
-    el('div', { class: 'label', style: { color: '#6d5a44' } }, '추천 문구'),
+    el('div', { class: 'label with-plum', style: { color: '#6d5a44' } }, '추천 문구', plumMark()),
     chips,
   );
   letter.classList.add('notab');
-  letter.append(body, plumMark());
+  letter.append(body);
   const foot = el(
     'div',
     { class: 'panel-foot' },

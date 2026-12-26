@@ -2212,6 +2212,14 @@ body {
 .letter.notab .lbody {
   padding-top: 16px;
 }
+/* 꽃 장식: 오른쪽 아래에 두면 추천 문구 끝을 가려서 '추천 문구' 줄 오른쪽 빈자리에 둔다 */
+.letter.notab .label.with-plum {
+  position: relative;
+}
+.letter.notab .label.with-plum .plum {
+  right: 0;
+  bottom: -4px;
+}
 
 /* 준비 연출 가운데 말: 사라질 때도 천천히 */
 .prep-msg.out {
